@@ -10,12 +10,12 @@ A small Clawd who stands on Claude Code's message box and acts out what Claude i
 
 ## Install
 
-**In the desktop app:** click **+** next to the message box, then **Plugins**, then **Add marketplace**. Enter `samyin999/busy-clawd`, then choose **Add plugin**.
+**In the desktop app:** click **+** next to the message box, then **Plugins**, then **Add marketplace**. Enter `EifachBob/busy-clawd`, then choose **Add plugin**.
 
 **From a command line:**
 
 ```
-claude plugin install busy-clawd --marketplace samyin999/busy-clawd
+claude plugin install busy-clawd --marketplace EifachBob/busy-clawd
 ```
 
 **To update him**, run these two, then restart Claude:
@@ -111,6 +111,20 @@ He also shows when a command is still running, when there is no connection, when
 ![All nine arrivals, each with its name](docs/arrivals.gif)
 
 </details>
+
+## On the Windows taskbar (added in this fork)
+
+He can also stand on top of the Windows taskbar, drawn by the same code as in the desktop app, with his outfit, computers and minis. Type `/clawd`, pick **Animations** and set:
+
+| Setting | Choices | Default |
+|---|---|---|
+| On the Windows taskbar | Off, On | Off |
+| Walks along it | Off, On | Off |
+| Stands at | Left, Middle, Right | Right |
+
+At **Left** the picture is mirrored, and the time on his clock still reads the right way round. On his walks he is alone, without minis. Windows only, on the main screen, and only while a session of the desktop app is running.
+
+**This changes what the privacy section below says:** while the setting is on, the mod starts Windows PowerShell, which runs `hooks/taskbar.ps1` to show the window. It gets only the picture to draw, and uses no network.
 
 ## The wardrobe
 
