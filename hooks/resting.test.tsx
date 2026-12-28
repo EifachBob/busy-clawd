@@ -1,12 +1,12 @@
 import type { On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
+import { paced, test } from './patient'
 import type { Engine, FoundElement } from 'claude-code/testing'
 
 import type { Spent } from '../types'
 
 // Out of usage for real: drawn on the message box, while someone is at his wardrobe and ticks what he does then.
 
-const MANY = { timeoutMs: 50_000 }
 const HOUR = 3_600_000
 const NOW = 1_000_000
 const SURFACES = ['desktop', 'terminal'] as const
@@ -67,11 +67,11 @@ const runsOut = async ($: Engine, clock: { advance: (ms: number) => Promise<unkn
 }
 
 for (const surface of SURFACES) {
-  test(`ticked, unticked and "only this one" while he is out of usage, he is at it a moment later (${surface})`, MANY, async ($, on) => {
+  test(`ticked, unticked and "only this one" while he is out of usage, he is at it a moment later (${surface})`, async ($, on) => {
     const kept = new Map<string, unknown>()
     const clock = engine(on, kept)
     await runsOut($, clock, surface)
-    const him = await $.ui.mount(spot(surface))
+    const him = paced(await $.ui.mount(spot(surface)))
     const ui = await $.ui.mount(wardrobe(surface))
     await ui.press({ key: 'side-animations' })
     await ui.press({ key: 'kind-spent' })
@@ -110,26 +110,29 @@ for (const surface of SURFACES) {
     await him.unmount()
   })
 
-  test(`with less motion he holds still in all of them, and told to move always he goes on from there (${surface})`, MANY, async ($, on) => {
+  test(`with less motion he holds still in all of them, and told to move always he goes on from there (${surface})`, async ($, on) => {
     const kept = new Map<string, unknown>()
     const clock = engine(on, kept)
     await runsOut($, clock, surface)
-    const him = await $.ui.mount(spot(surface))
+    const him = paced(await $.ui.mount(spot(surface)))
     await him.setMotionReduced(true)
     const ui = await $.ui.mount(wardrobe(surface))
-    await ui.press({ key: 'side-animations' })
-    await ui.press({ key: 'kind-spent' })
+    const press = async (side: string, key: string): Promise<void> => {
+      await ui.press({ key: `side-${side}` })
+      await ui.press({ key })
+    }
+    await press('animations', 'kind-spent')
     for (const only of surface === 'desktop' ? ['slump', 'nightcap', 'bar'] : ['slump', 'nightcap']) {
-      await ui.press({ key: `only-${only}-spent` })
+      await press('animations', `only-${only}-spent`)
       await clock.advance(50)
       await him.advance(1000)
       const still = await film(him, 90)
       expect([surface, only, still.size, seenAt([...still][0] ?? '')]).toEqual([surface, only, 1, only])
-      await ui.press({ key: 'movement-always' })
+      await press('settings', 'movement-always')
       // He types, sips or breathes, or the two at the bar have their round.
       expect([surface, only, (await film(him, surface === 'desktop' ? 700 : 300)).size > 3]).toEqual([surface, only, true])
       expect((await toldOf(him)).spent?.how).toBe(only)
-      await ui.press({ key: 'movement-system' })
+      await press('settings', 'movement-system')
       await film(him, 4)
       expect([surface, only, (await film(him, 60)).size]).toEqual([surface, only, 1])
     }

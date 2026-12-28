@@ -1,8 +1,9 @@
 import type { ClientSurface, On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 
 import { columnsFor, ROWS } from './cells'
 import { FRAME_MS } from './motion'
+import { test } from './patient'
 import { bestUp, perched, rowsFor, slide } from './perch'
 import type { Perch } from './perch'
 

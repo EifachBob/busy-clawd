@@ -1,7 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Doing, Stage } from '../types'
+import { test } from './patient'
 import { register } from './register'
 
 // What the test kit has no way to bring about: his hooks are called one by one here.

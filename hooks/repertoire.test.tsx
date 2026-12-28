@@ -1,5 +1,6 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
+import { test } from './patient'
 import { asItCame, chosenFrom, isTicked, pick, tick, tickedOf, tickNone, tickOnly } from './repertoire'
 import type { Kind } from './repertoire'
 

@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
+import { test } from './patient'
 import { keepMaterial, lookAtMaterial, materialFrom, materialNow } from './style'
 
 // What he is made of in a terminal, and what becomes of that between sessions and conversations.

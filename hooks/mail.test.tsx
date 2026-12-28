@@ -1,17 +1,17 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import type { Act, Doing, Mail } from '../types'
 import { greet, press, step, typing } from './clicks'
 import { begin, betweenOf, dropOf, hear, idleOf, isMoving, move, stillOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { deliver } from './post'
 import { INSET } from './pixels'
 import { COMPUTER, COMPUTERS, frame, HEIGHT, HELPER_WIDTH, PER_COLUMN, PER_ROW, WIDTH } from './scenes'
 import type { Part, Scene } from './scenes'
 
-const MANY = { timeoutMs: 30_000 }
 const [CLAY, HAND, PAPER, WALL, INK] = ['#d97757', '#bf5f3e', '#f4f1ea', '#33443c', '#1f1e1d'] as const
 
 // ---- What it looks like ----
@@ -97,7 +97,7 @@ test('the glass and his hands are where each computer has them', () => {
   })
 })
 
-test('a letter plays at whichever computer he has, without a jump, and his work goes on from exactly where it stopped', MANY, () => {
+test('a letter plays at whichever computer he has, without a jump, and his work goes on from exactly where it stopped', () => {
   for (const [turn, way] of LETTERS) {
     for (let computer = 0; computer < COMPUTERS; computer++) {
       // Every kind of work somewhere, and both of the keys he may stand on.
@@ -173,7 +173,7 @@ const goOn = ({ live, tell, play }: Film, act: Act, see?: (parts: Part[], live: 
   return { frames, grins }
 }
 
-test('a letter is read for as long as Claude takes, be it a second or a minute, and then the other one grins and goes', MANY, () => {
+test('a letter is read for as long as Claude takes, be it a second or a minute, and then the other one grins and goes', () => {
   LETTERS.forEach(([turn, way], kind) => {
     for (const [i, seconds] of [1, 3, 60].entries()) {
       const computer = (kind + 2 * i) % COMPUTERS
@@ -200,7 +200,7 @@ test('a letter is read for as long as Claude takes, be it a second or a minute, 
   })
 })
 
-test('reading never jumps, not even where it begins again, at any computer', MANY, () => {
+test('reading never jumps, not even where it begins again, at any computer', () => {
   for (const [turn, way] of LETTERS) {
     for (let computer = 0; computer < COMPUTERS; computer++) {
       const { live, play } = post(way, turn, computer)
@@ -212,7 +212,7 @@ test('reading never jumps, not even where it begins again, at any computer', MAN
   }
 })
 
-test('whenever Claude goes on there is no jump, he is back at work soon, and nobody leaves without a grin once the letter is open', MANY, () => {
+test('whenever Claude goes on there is no jump, he is back at work soon, and nobody leaves without a grin once the letter is open', () => {
   const acts = ['reply', 'command', 'code', 'read', 'web', 'team', 'stuck', 'done'] as const
   let n = 0
   for (const [turn, way] of LETTERS) {
@@ -258,7 +258,7 @@ test('while a letter is read a second one is let be, a message to an agent has i
   }
 })
 
-test('with motion turned down a letter is one still picture for as long as it is read', MANY, () => {
+test('with motion turned down a letter is one still picture for as long as it is read', () => {
   for (const [turn, way] of LETTERS) {
     for (const [computer, seconds] of [0, 1, 3, 10, 60].entries()) {
       const { live, tell, play } = post(way, turn, computer, true)
@@ -315,7 +315,7 @@ test('both kinds take turns, each by itself, and one letter plays however many c
 
 /** Where each helper's page is held, by the helper's place, and whose laptop shows his face. */
 const readers = (live: Live): (string | number)[][] => live.helpers.filter(({ reads }) => reads !== undefined).map(({ id, reads }) => [id, reads?.how ?? ''])
-test('a message to an agent gets to the right mini, which reads it, nods and types on, and nobody else stops', MANY, () => {
+test('a message to an agent gets to the right mini, which reads it, nods and types on, and nobody else stops', () => {
   for (const turn of [0, 1]) {
     for (let computer = 0; computer < COMPUTERS; computer++) {
       const { live, tell, play } = film({ act: 'code', computer, helpers: [2, 0, 4] }, turn, 3)
@@ -340,7 +340,7 @@ test('a message to an agent gets to the right mini, which reads it, nods and typ
   }
 })
 
-test('an agent that had left pops up with its message and not before, even if it is done again by then', MANY, () => {
+test('an agent that had left pops up with its message and not before, even if it is done again by then', () => {
   for (const turn of [0, 1]) {
     for (const isDone of [false, true]) {
       const { live, tell, play } = film({ act: 'code', helpers: [2] }, turn, 3)
@@ -376,7 +376,7 @@ test('with no mini to be seen his screen is enough, and then the turn is still t
   }
 })
 
-test('to several in a row there is more than one plane in the air, or the call stays up and the face changes; after six seconds a mini only nods', MANY, () => {
+test('to several in a row there is more than one plane in the air, or the call stays up and the face changes; after six seconds a mini only nods', () => {
   for (const turn of [0, 1]) {
     const helpers = [0, 1, 2, 3, 4]
     const { live, tell, play } = film({ act: 'code', helpers }, turn, 5)
@@ -403,7 +403,7 @@ test('to several in a row there is more than one plane in the air, or the call s
   expect([readers(live), live.show, live.planes]).toEqual([[[0, 'nod']], undefined, []])
 })
 
-test('a letter that starts a response finds him standing about, asleep or on his laptop: he ducks once and pops up with it', MANY, () => {
+test('a letter that starts a response finds him standing about, asleep or on his laptop: he ducks once and pops up with it', () => {
   for (const turn of [0, 1]) {
     for (const was of ['idle', 'done', 'compact', 'sleep'] as const) {
       const { live, tell, play } = film({ act: was === 'sleep' ? 'idle' : was, computer: 0 }, turn)
@@ -433,7 +433,7 @@ test('a letter that starts a response finds him standing about, asleep or on his
   }
 })
 
-test('whatever can\'t wait comes within about a second of when it would have, and the message is put away without a jump', MANY, () => {
+test('whatever can\'t wait comes within about a second of when it would have, and the message is put away without a jump', () => {
   const until = (one: Film, act: Act, see?: (parts: Part[], live: Live) => void): number => {
     for (let frames = 0; ; frames++) {
       if (one.live.scene === act || frames > 200) return frames
@@ -521,7 +521,7 @@ test('clicked in the middle of a message he smiles once it is over, and a mini t
   expect(Math.min(...arm()) < 38).toBe(true)
 })
 
-test('with motion turned down there is one still picture of it for a moment, and then his work', MANY, () => {
+test('with motion turned down there is one still picture of it for a moment, and then his work', () => {
   const kinds = [...LETTERS.map(([turn, way]) => [turn, mail(way)] as const), [0, mail('out', 0)], [1, mail('out', 0)]] as const
   for (const [turn, what] of kinds) {
     for (let computer = 0; computer < COMPUTERS; computer++) {

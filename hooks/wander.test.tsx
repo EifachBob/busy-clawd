@@ -1,11 +1,12 @@
 import type { ClientPointerEvent } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Doing } from '../types'
 import { isGreeting, press, step } from './clicks'
 import { IDLES, OWN } from './idles'
 import { begin, betweenOf, dropOf, hear, idleOf, isAway, move, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { frame, HEIGHT, HELPER_WIDTH, PER_COLUMN, PER_ROW, WIDTH } from './scenes'
 import type { Part } from './scenes'
 import { everyoneFrom } from './wardrobe'
@@ -67,7 +68,7 @@ test('he only sets off when no mini is there, and knows how far he can go', () =
   }
 })
 
-test('an agent that starts while he is at it waits until he is home, so that he never walks into its mini', { timeoutMs: 30_000 }, () => {
+test('an agent that starts while he is at it waits until he is home, so that he never walks into its mini', () => {
   for (const { name, which } of WANDERS) {
     for (let t = 0; t < 110; t += 3) {
       const { live, next } = at(which, t, 2)
@@ -111,7 +112,7 @@ test('the little terminal stays up while he comes back from far off to think on 
   for (const wander of WANDERS) {
     const { live, next } = at(wander.which, farthest(wander))
     live.doing = doing({ shell: 'running' })
-    live.leftOn = { risen: 13, ducked: 0, age: 0, how: 'running' }
+    live.leftOn = { what: 'command', risen: 13, ducked: 0, age: 0, how: 'running' }
     hear(live, doing({ act: 'ponder', shell: 'running' }))
     for (let i = 0; i < 40; i++) {
       next()

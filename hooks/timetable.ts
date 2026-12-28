@@ -3,57 +3,39 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Everyone, Held, Step, Timetable } from '../types'
 import { lookAgain } from './closet'
-import { HERE, hasPlans, isInSeason, nextAt, nextEdge, NO_PLANS, seasonEdge, skipOf, stepped, timetableFrom, wearsAt } from './schedule'
+import { holds, isSame, keeper } from './keeper'
+import type { Access } from './keeper'
+import { HERE, hasPlans, isInSeason, nextAt, nextEdge, seasonEdge, skipOf, stepped, timetableFrom, wearsAt } from './schedule'
 import type { Now, Span } from './schedule'
 
 /**
- * What is scheduled, kept the way `closet.ts` keeps the favourites, and the clock that goes with it. All sessions share it in
- * `$.store`, which nothing waits for. The rules are in `schedule.ts`. Without a schedule nothing is written here and no timer
- * is set.
+ * What is scheduled, and the clock that goes with it. The rules are in `schedule.ts`. Without a schedule nothing is written here
+ * and no timer is set.
  */
 
-const KEPT = 'schedule'
-/** Held by the engine as well, so that a reload loses nothing. */
-const held = atom({ plugin: 'busy-clawd', key: 'schedule' } as const, null as Held | null)
+/** Both what the store last had and what isn't in there yet, so that a reload loses nothing. */
+const plans = atom({ plugin: 'busy-clawd', key: 'schedule' } as const, null as Held | null)
 /** Changes when it is time for something else, so that they are drawn again. */
 const rings = atom({ plugin: 'busy-clawd', key: 'rings' } as const, '')
 
-let kept: unknown
-let steps: readonly Step[] = []
-let isKnown = false
-/** The two together, as it counts here. */
-let table: Timetable = NO_PLANS
-const put = (from: unknown, then: readonly Step[]): void => {
-  kept = from
-  steps = then
-  isKnown = true
-  table = timetableFrom(steps.reduce(stepped, kept))
-}
-/** How many times it was changed in the store from here: what was looked up before that is old. */
-let turns = 0
-
-/** What is left of it after a reload. */
-async function recall($: EngineInterface): Promise<void> {
-  const left = await read($, held).catch(() => null)
-  if (!isKnown && left !== null) put(left.kept, left.steps)
+const kept = keeper<Timetable, Step>({ from: timetableFrom, merge: stepped })
+function held($: EngineInterface): Access<Timetable, Step> {
+  return {
+    ...holds<Timetable, Step>($, 'schedule'),
+    read: () => read($, plans),
+    tell: async latest => {
+      const now = (): Held => ({ kept: latest().kept ?? null, steps: latest().steps })
+      try {
+        if (!isSame((await read($, plans)) ?? { kept: null, steps: [] }, now())) await update($, plans, now)
+      } finally {
+        await keepTime($)
+      }
+    },
+  }
 }
 /** What there is to know of the schedule, looked up the first time. */
 async function tableNow($: EngineInterface): Promise<Timetable> {
-  await recall($)
-  if (!isKnown) {
-    const value = await $.store.get(KEPT).catch(() => undefined)
-    if (!isKnown) put(value, [])
-  }
-
-  return table
-}
-/** Has the drawing, the window and the engine know of it, unless they do. */
-async function tell($: EngineInterface): Promise<void> {
-  const now = await read($, held)
-  const isNothing = now === null && steps.length === 0 && (kept ?? null) === null
-  // Read as it is written, so whichever write lands last holds the latest.
-  const latest = (): Held => ({ kept: kept ?? null, steps })
-  if (!isNothing && JSON.stringify(now) !== JSON.stringify(latest())) await update($, held, latest)
+  return kept.now(held($))
 }
 
 // ---- The clock ----
@@ -72,7 +54,8 @@ let isUnpicked = false
 const PATIENCE = 1500
 /** Sets a timer for the next time something begins or ends, and has them drawn again if anything did. */
 async function keepTime($: EngineInterface): Promise<void> {
-  const now = hasPlans(table) || isUnpicked ? await $.clock.now() : undefined
+  const now = hasPlans(kept.known().now) || isUnpicked ? await $.clock.now() : undefined
+  const table = kept.known().now
   looking?.cancel()
   looking = quiet = undefined
   const ring: unknown[] = []
@@ -105,7 +88,7 @@ async function lookAtClock($: EngineInterface): Promise<void> {
   const enough = new Promise<void>(go => {
     patience = $.clock.after(PATIENCE, go)
   })
-  await Promise.race([(isUnpicked ? lookAgain($) : lookUp($)).catch(() => undefined), enough])
+  await Promise.race([(isUnpicked ? lookAgain($) : lookAtSchedule($)).catch(() => undefined), enough])
   patience?.cancel()
   await keepTime($)
 }
@@ -140,60 +123,21 @@ export async function scheduleNow($: EngineInterface): Promise<{ table: Timetabl
 
 // ---- Keeping it ----
 
-/** Tries at writing it while other sessions do the same. */
-const TRIES = 20
-let isPutting = false
-/** Puts away for all sessions what isn't yet. If it can't, the next message tries again. */
-async function putAway($: EngineInterface): Promise<void> {
-  if (isPutting || steps.length === 0) return
-  isPutting = true
-  try {
-    for (let tries = 0; steps.length > 0; ) {
-      const now = steps
-      // Changed as it is now, and only written if it still is: another session may have changed something else.
-      const { value, version } = await $.store.get(KEPT, { isVersioned: true })
-      const next = now.reduce(stepped, value)
-      const { isSet } = await $.store.set(KEPT, next, { ifVersion: version })
-      if (!isSet && ++tries < TRIES) continue
-      if (!isSet) return
-      turns += 1
-      put(next, steps.slice(now.length))
-    }
-  } finally {
-    isPutting = false
-    await tell($).catch(() => undefined)
-    await keepTime($).catch(() => undefined)
-  }
-}
-/** Takes over what it is by now, in this session or another. If there is no telling, it stays as it is. */
-async function lookUp($: EngineInterface): Promise<void> {
-  const before = turns
-  const value = await $.store.get(KEPT)
-  // Something changed meanwhile is newer than what was looked up.
-  if (turns === before) put(value, steps)
-  await tell($)
-}
-/** The same, as a session starts, with every message and after a reload, and what couldn't be put away until now is tried again. */
+/** Takes over what it is by now, as a session starts, with every message and when it may be time. */
 export async function lookAtSchedule($: EngineInterface): Promise<void> {
-  await recall($)
-  void putAway($).catch(() => undefined)
-  await lookUp($).catch(() => undefined)
-  await keepTime($)
+  await kept.lookAgain(held($))
 }
-
-/** Does something to the schedule: here at once, and in the other sessions from their next message or look at the clock. */
+/** Does something to the schedule: here at once, and soon in the other sessions. */
 export async function plan($: EngineInterface, step: Step): Promise<void> {
   await tableNow($)
-  put(kept, [...steps, step])
-  await tell($).catch(() => undefined)
-  await keepTime($).catch(() => undefined)
-  void putAway($).catch(() => undefined)
+  await kept.keep(held($), step)
 }
 /** The same for something that is new or was changed: if it is on now it is put on at once, whatever they were dressed in by hand. */
 export async function planEntry($: EngineInterface, step: Extract<Step, { is: 'put' | 'switched' }>): Promise<void> {
   await tableNow($)
   const id = step.is === 'put' ? step.entry.id : step.id
-  const then = timetableFrom([...steps, { ...step, isNow: true }].reduce(stepped, kept))
+  const { kept: before, steps } = kept.known()
+  const then = timetableFrom([...steps, { ...step, isNow: true } as const].reduce<unknown>(stepped, before))
   const { span } = wearsAt(then, await $.clock.now())
   await plan($, { ...step, isNow: span?.entry.id === id })
 }

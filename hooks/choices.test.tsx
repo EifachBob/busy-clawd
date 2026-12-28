@@ -1,5 +1,5 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Act, Doing, Mail } from '../types'
 import { ARRIVE, ARRIVALS, nextArrival } from './arrivals'
@@ -8,6 +8,7 @@ import { IDLE } from './idles'
 import { LETTER, MESSAGE } from './mail'
 import { begin, betweenOf, dropOf, hear, idleOf, isMoving, move, stillOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { CLAY } from './pixels'
 import { deliver } from './post'
 import { register } from './register'
@@ -20,7 +21,6 @@ import { SILLIES, SILLY, sillyFor } from './thoughts'
 
 // Which of the things he can do are ticked: what he does then, and how it is kept.
 
-const MANY = { timeoutMs: 30_000 }
 /** By their ids, which people's choices are kept by. One may be added, but none may ever go or be called something else. */
 const THERE_WERE = {
   arrive: ['climb', 'drop', 'switch', 'lift', 'wave', 'spring', 'sprout', 'build', 'parcel'],
@@ -93,7 +93,7 @@ const idles = ({ live, play }: Film, many: number): string[] => {
   return did
 }
 
-test('he passes the time with what is ticked, and with nothing else', MANY, () => {
+test('he passes the time with what is ticked, and with nothing else', () => {
   expect(idles(film({ act: 'idle' }, only(IDLE, 'coffee')), 5)).toEqual(Array.from({ length: 5 }, () => 'coffee'))
   const two = idles(film({ act: 'idle' }, only(IDLE, 'coffee', 'wave')), 8)
   two.slice(1).forEach((id, i) => expect([id === two[i], ['coffee', 'wave'].includes(id)]).toEqual([false, true]))
@@ -222,7 +222,7 @@ test('every celebration there is stays inside his space, and ends with him just 
     for (const t of [lasts, lasts + 1, 22]) expect([id, t, standing(cheer, t)]).toEqual([id, t, standing(-1, t)])
   })
 })
-test('every way a message or a letter can go plays to its end at every computer, inside his space, and then his work goes on', MANY, () => {
+test('every way a message or a letter can go plays to its end at every computer, inside his space, and then his work goes on', () => {
   const ways = [...MESSAGE.turns.map(({ id }) => ({ kind: MESSAGE as Kind, id, to: 0, way: 'out' as const })), ...LETTER.turns.flatMap(({ id }) => (['out', 'in'] as const).map(way => ({ kind: LETTER as Kind, id, to: undefined, way })))]
   for (const { kind, id, to, way } of ways) {
     for (let computer = 0; computer < COMPUTERS; computer++) {

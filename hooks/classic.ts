@@ -2,52 +2,36 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { Classic, Visit } from '../types'
+import { holds, keeper, oneOf } from './keeper'
+import type { Access } from './keeper'
 
 /**
  * A terminal's classic layout has no place beside the message box, so there he can only have rows of his own above it. They
- * are taken from the conversation, so nobody gets that without picking it, in his wardrobe or with `/clawd on`. It is kept
- * the same way as how many minis he may have beside him.
+ * are taken from the conversation, so nobody gets that without picking it, in his wardrobe or with `/clawd on`.
  */
 export const CLASSIC = [
   ['off', 'Off'],
   ['on', 'While Claude works'],
 ] as const
-/** Until it has been looked up here, there is nothing. */
-export const classic = atom({ plugin: 'busy-clawd', key: 'classic' } as const, null as Classic | null)
-const KEPT = 'classic'
+const classic = atom({ plugin: 'busy-clawd', key: 'classic' } as const, null as Classic | null)
 
 /** Which it is, whatever was kept or sent: only this one word has him there. */
-export const classicFrom = (kept: unknown): Classic => (kept === 'on' ? 'on' : 'off')
-
-/** What was picked here and is not in the store yet, and how many times anything was. */
-let unkept: Classic | undefined
-let picks = 0
-
-/** Puts it away for all sessions. If it can't, the next message tries again. */
-async function putAway($: EngineInterface): Promise<void> {
-  const which = unkept
-  if (which === undefined) return
-  await $.store.set(KEPT, which)
-  if (unkept === which) unkept = undefined
+export const classicFrom: (kept: unknown) => Classic = oneOf<Classic>(CLASSIC)
+const kept = keeper({ from: classicFrom })
+function held($: EngineInterface): Access<Classic> {
+  return holds($, 'classic', () => read($, classic), latest => update($, classic, latest))
 }
-/** Has him come there from now on, or no more: here at once, and in the other sessions from their next message. */
+
+/** Has him come there from now on, or no more. */
 export async function keepClassic($: EngineInterface, which: Classic): Promise<void> {
-  picks += 1
-  unkept = classicFrom(which)
-  await update($, classic, () => classicFrom(which)).catch(() => undefined)
-  void putAway($).catch(() => undefined)
+  await kept.keep(held($), classicFrom(which))
 }
-/** Which it is now. Nothing waits for the store to say. */
+/** Which it is now. Nobody waits for the store to say: until it does he simply isn't there. */
 export async function classicNow($: EngineInterface): Promise<Classic> {
-  return classicFrom(await read($, classic))
+  return kept.soFar(held($))
 }
-/** Takes over what was last picked, in this session or another. If there is no telling, it stays as it is. */
 export async function lookAtClassic($: EngineInterface): Promise<void> {
-  if (unkept !== undefined) return putAway($)
-  const before = picks
-  const which = classicFrom(await $.store.get(KEPT))
-  // Something picked meanwhile is newer than what was looked up.
-  if (picks === before && (await classicNow($)) !== which) await update($, classic, latest => (picks === before ? which : latest))
+  await kept.lookAgain(held($))
 }
 
 // ---- When he is there ----

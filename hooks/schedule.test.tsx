@@ -1,12 +1,14 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Entry, Everyone, Step, Timetable, When } from '../types'
 import { CREWS } from './crews'
+import { test } from './patient'
 import { DAY_END, daysIn, EVERY_DAY, fromText, hasPlans, HERE, HOURS, laterFrom, laterTo, movedDates, nextAt, nextEdge, NO_PLANS, skipOf, stepped, timetableFrom, untilText, wearsAt, weekdayOf, whenText } from './schedule'
 import type { Zone } from './schedule'
 import { NOBODY } from './wardrobe'
 
 // ---- The time somewhere else, by the rules of that place: the computer that runs this may be anywhere ----
+// Only nights that are over: a country may still think again about the next ones, and not every computer has heard of it.
 
 const DAY = 86_400_000
 const zoneOf = (timeZone: string): Zone => {
@@ -238,13 +240,13 @@ test('as the clocks go forward or back, it is still from the time to the time on
   const table = having(PYJAMAS)
   for (const [zone, before, after, hours] of [
     // Forward in the night.
-    [NEW_YORK, '2027-03-13', '2027-03-14', 9],
+    [NEW_YORK, '2026-03-07', '2026-03-08', 9],
     [SYDNEY, '2026-10-03', '2026-10-04', 9],
     [LORD_HOWE, '2026-10-03', '2026-10-04', 9.5],
     // Back.
     [NEW_YORK, '2026-10-31', '2026-11-01', 11],
-    [SYDNEY, '2027-04-03', '2027-04-04', 11],
-    [LORD_HOWE, '2027-04-03', '2027-04-04', 10.5],
+    [SYDNEY, '2026-04-04', '2026-04-05', 11],
+    [LORD_HOWE, '2026-04-04', '2026-04-05', 10.5],
     // An ordinary night, and a zone that is a quarter of an hour off.
     [KATHMANDU, '2026-12-27', '2026-12-28', 10],
   ] as const) {
@@ -256,7 +258,7 @@ test('as the clocks go forward or back, it is still from the time to the time on
 })
 
 test('a time that comes twice is only on once, and one that never comes does not get him stuck', () => {
-  // In New York the clock goes from 2:00 back to 1:00 on the first of November, and from 2:00 on to 3:00 on the 14th of March.
+  // In New York the clock goes from 2:00 back to 1:00 on the first of November, and from 2:00 on to 3:00 on the eighth of March.
   const twice = having(entry('twice', '01:00', '01:30'))
   const midnight = at(NEW_YORK, '2026-11-01')
   const on = Array.from({ length: 5 * 60 }, (_, minute) => wearsAt(twice, midnight + minute * 60_000, NEW_YORK).span !== undefined)
@@ -268,22 +270,22 @@ test('a time that comes twice is only on once, and one that never comes does not
     ['02:30', '03:30'],
   ] as const) {
     const table = having(entry('never', from, to))
-    let now = at(NEW_YORK, '2027-03-13', '12:00')
+    let now = at(NEW_YORK, '2026-03-07', '12:00')
     // It goes on to the days after, and never stands still.
     for (let i = 0; i < 6; i++) {
       const { at: next = 0 } = nextAt(table, now, NEW_YORK) ?? {}
       expect([from, i, next > now]).toEqual([from, i, true])
       now = next
     }
-    expect(says(NEW_YORK, now)?.slice(0, 10)).toBe(from.startsWith('02') && to < '03:30' ? '2027-03-17' : '2027-03-16')
+    expect(says(NEW_YORK, now)?.slice(0, 10)).toBe(from.startsWith('02') && to < '03:30' ? '2026-03-11' : '2026-03-10')
   }
   // Of an hour that is half skipped the other half is left.
   const half = having(entry('half', '02:30', '03:30'))
-  expect(['01:59', '03:00', '03:29', '03:30'].map(time => idAt(half, NEW_YORK, '2027-03-14', time))).toEqual([undefined, 'half', 'half', undefined])
-  // In Havana there is no midnight on the 14th of March, and there are two of the last hour before the 7th of November.
+  expect(['01:59', '03:00', '03:29', '03:30'].map(time => idAt(half, NEW_YORK, '2026-03-08', time))).toEqual([undefined, 'half', 'half', undefined])
+  // In Havana there was no midnight on the eighth of March 2026, and the first hour of the second of November 2025 came twice.
   const sunday = having(entry('sunday', '00:00', '24:00', { days: [0] }), entry('saturday', '00:00', '24:00', { days: [6] }))
-  expect([says(HAVANA, nextAt(sunday, at(HAVANA, '2027-03-13', '12:00'), HAVANA)?.at), nextText(sunday, HAVANA, '2027-03-14', '12:00')]).toEqual(['2027-03-14 01:00', '2027-03-15 00:00'])
-  expect(nextText(sunday, HAVANA, '2027-11-06', '12:00')).toBe('2027-11-07 00:00')
+  expect([says(HAVANA, nextAt(sunday, at(HAVANA, '2026-03-07', '12:00'), HAVANA)?.at), nextText(sunday, HAVANA, '2026-03-08', '12:00')]).toEqual(['2026-03-08 01:00', '2026-03-09 00:00'])
+  expect(nextText(sunday, HAVANA, '2025-11-01', '12:00')).toBe('2025-11-02 00:00')
 })
 
 /** The same numbers every time. */
@@ -309,14 +311,14 @@ const anything = (roll: (sides: number) => number): Timetable => {
   return { entries, ...(roll(2) === 0 && { byHand: { id: String(roll(entries.length)), day, everyone: wearing('beret') } }), skipped: roll(2) === 0 ? [{ id: String(roll(entries.length)), day }] : [] }
 }
 
-test('whatever is scheduled, nothing changes before the next change, and then something does', { timeoutMs: 40_000 }, () => {
+test('whatever is scheduled, nothing changes before the next change, and then something does', () => {
   const roll = dice(7)
   // Around New Year, and around a change of the clocks in the north and in the south.
   for (const [zone, around] of [
     [PERTH, '2026-12-20'],
     [NEW_YORK, '2026-10-28'],
     [LORD_HOWE, '2026-10-01'],
-    [HAVANA, '2027-03-10'],
+    [HAVANA, '2026-03-04'],
   ] as const) {
     for (let i = 0; i < 25; i++) {
       const table = anything(roll)
@@ -351,9 +353,9 @@ test('what is on agrees with the clock on the wall and a calendar, worked out an
   // The last three are around the clocks going forward.
   for (const [zone, around, days] of [
     [PERTH, '2026-11-01', 100],
-    [NEW_YORK, '2027-03-13', 3],
+    [NEW_YORK, '2026-03-07', 3],
     [LORD_HOWE, '2026-10-03', 3],
-    [HAVANA, '2027-03-13', 3],
+    [HAVANA, '2026-03-07', 3],
   ] as const) {
     for (let i = 0; i < 1000; i++) {
       const { entries } = anything(roll)

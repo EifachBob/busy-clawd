@@ -1,8 +1,9 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Everyone, Look, Unkept } from '../types'
 import { forgetLook, saveLook, wearOn } from './closet'
+import { test } from './patient'
 import { register } from './register'
 import { everyoneFrom, NOBODY } from './wardrobe'
 

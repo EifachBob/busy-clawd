@@ -1,12 +1,13 @@
 import type { On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 import type { MockClock } from 'claude-code/testing'
 
 import type { Act, Doing } from '../types'
 import { actForTool } from './acts'
 import { IDLES } from './idles'
-import { begin, betweenOf, dropOf, FINISH, hear, idleOf, isMoving, move, PAUSE_FOR, tick, timeOf } from './motion'
+import { begin, betweenOf, dropOf, FINISH, hear, idleOf, isMoving, move, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { COMPUTERS, frame, HEIGHT, HELPER_WIDTH, MOST_HELPERS, restOf, WIDTH } from './scenes'
 import type { Helper, Part, Scene } from './scenes'
 
@@ -20,14 +21,14 @@ const beside = (floatColumns: number) =>
   }) as const
 const WORK = ['command', 'reply', 'code', 'read', 'web', 'team'] as const
 const SCENES: Scene[] = ['idle', 'ponder', 'think', 'pause', 'done', 'sleep', ...WORK]
+/** How long he waits at his desk after an interruption before he gets up, in tenths of a second. */
+const PAUSE_FOR = 300
 
 const isInside = (parts: readonly Part[], width: number): boolean =>
   parts.every(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= width && y + h <= HEIGHT)
 
-/** The tests that draw many thousands of frames get longer than the usual five seconds, for when the machine is busy. */
-const MANY = { timeoutMs: 30_000 }
 
-test('every frame of every scene stays inside his space and small enough to draw', MANY, () => {
+test('every frame of every scene stays inside his space and small enough to draw', () => {
   for (const scene of SCENES) {
     for (let computer = 0; computer < COMPUTERS; computer++) {
       for (let t = 0; t < 600; t++) {
@@ -39,7 +40,7 @@ test('every frame of every scene stays inside his space and small enough to draw
   }
 })
 
-test('any number of helpers stays inside its space, on every screen', MANY, () => {
+test('any number of helpers stays inside its space, on every screen', () => {
   for (let count = 1; count <= 24; count++) {
     for (let t = 0; t < 60; t += 1) {
       const helpers: Helper[] = Array.from({ length: count }, (_, i) => ({ id: i, age: t, place: i, ...(i === 1 && t < 14 && { leaving: t }) }))
@@ -97,6 +98,16 @@ const play = (live: Live, frames: number, see: (live: Live, parts: Part[]) => vo
 }
 const at = (act: Act, helpers: number[] = [], computer = 1): Doing => ({ act, task: 'reply', computer, helpers, born: 9 })
 
+/** What he is told once a response is over because someone said no to a permission. */
+const toldNo = (computer: number): Doing => ({ ...at('idle', [], computer), isToldNo: true })
+/** Where his body is, and how many rows of it there are to see, with whatever stands in front of it. */
+const bodyOf = (parts: readonly Part[]): { x: number; y: number; rows: number } => {
+  const [x, y, , h] = parts.findLast(([, , w, , color]) => w === 24 && color === '#d97757') ?? [0, HEIGHT, 0, 0]
+  const isHis = (row: number): boolean => parts.findLast(([left, top, w, tall]) => left <= x + 1 && x + 1 < left + w && top <= row && row < top + tall)?.[4] === '#d97757'
+
+  return { x, y, rows: Array.from({ length: Math.ceil(h) }, (_, i) => y + i + 0.25).filter(isHis).length }
+}
+
 /** What is on his screen, pixel by pixel: the columns every computer's screen covers. */
 const screenOf = (parts: readonly Part[], room = MOST_HELPERS): string[][] => {
   const [from, to] = [room * HELPER_WIDTH + WIDTH - 36, room * HELPER_WIDTH + WIDTH - 4]
@@ -128,7 +139,7 @@ const jumpBetween = (before: readonly string[][], after: readonly string[][]): n
 /** A whole screen is about 800 pixels, and a line of it less than 100. */
 const A_LINE = 100
 
-test('no screen ever jumps: each one goes on for good without starting over', MANY, () => {
+test('no screen ever jumps: each one goes on for good without starting over', () => {
   // Long enough for each to come round a few times, page and all.
   const LASTS = { command: 190, reply: 80, code: 460, read: 120, web: 190, team: 120 }
   for (let computer = 0; computer < COMPUTERS; computer++) {
@@ -151,7 +162,7 @@ test('no screen ever jumps: each one goes on for good without starting over', MA
   }
 })
 
-test('his hands and his hopping never jump, at any computer', MANY, () => {
+test('his hands and his hopping never jump, at any computer', () => {
   const CLAY = '#d97757'
   const HAND = '#bf5f3e'
   for (let computer = 0; computer < COMPUTERS; computer++) {
@@ -191,7 +202,7 @@ const differenceOf = (a: readonly Part[], b: readonly Part[]): number => {
 
   return dots(a).reduce((n, color, i) => n + (color === other[i] ? 0 : 1), 0) / 4
 }
-test('his thoughts, his snores and the helpers come round without a jump', MANY, () => {
+test('his thoughts, his snores and the helpers come round without a jump', () => {
   const dots = (t: number): number => frame('ponder', t, 0).filter(([, , w, h]) => w === 3 && h === 3).length
   const letters = (t: number): number => frame('sleep', t, 0).filter(([, , , , color]) => color === '#9aa8a0').reduce((sum, [, , w, h]) => sum + w * h, 0)
   const helper = (id: number, t: number): Part[] => frame('idle', 0, 0, undefined, { helpers: [{ id, age: t, place: 0 }], room: 1 }).filter(([x]) => x < HELPER_WIDTH)
@@ -209,7 +220,7 @@ test('his thoughts, his snores and the helpers come round without a jump', MANY,
 
 const passing = (which: number, t: number, into = 1): Part[] => frame('idle', 0, 0, undefined, undefined, 0, { which, t, into })
 
-test('every idle starts from him standing there and gets back to it, with no jump on the way', MANY, () => {
+test('every idle starts from him standing there and gets back to it, with no jump on the way', () => {
   const standing = frame('idle', 0, 0)
   IDLES.forEach(({ name, lasts }, which) => {
     expect([name, differenceOf(passing(which, 0), standing), differenceOf(passing(which, lasts), standing)]).toEqual([name, 0, 0])
@@ -223,7 +234,7 @@ test('every idle starts from him standing there and gets back to it, with no jum
   })
 })
 
-test('an idle that is interrupted is put away in under half a second, and only then does he duck', MANY, () => {
+test('an idle that is interrupted is put away in under half a second, and only then does he duck', () => {
   const standing = frame('idle', 0, 0)
   IDLES.forEach(({ name, lasts }, which) => {
     for (const t of [3, Math.floor(lasts / 3), Math.floor(lasts / 2), lasts - 6]) {
@@ -354,16 +365,16 @@ test('everyone blinks every three to seven seconds, unevenly, each in their own 
   }
 })
 
-test('his first idle comes four seconds after a response, and each next one forty seconds after the last', () => {
-  // Celebrating first, or cut short with nothing to celebrate.
-  for (const ending of ['done', 'idle'] as const) {
+test('his first idle comes four seconds after a response, and each next one a minute after the last', () => {
+  // Celebrating first, or cut short with nothing to celebrate, or over because someone said no to a permission.
+  for (const ending of ['done', 'idle', 'no'] as const) {
     const live = begin(at('reply'))
     play(live, 60, () => undefined)
-    hear(live, at(ending))
+    hear(live, ending === 'no' ? toldNo(1) : at(ending))
     const starts: number[] = []
     const ends: number[] = []
     let wasIdling = false
-    for (let i = 1; i <= 1500 * 3; i++) {
+    for (let i = 1; i <= 2100 * 3; i++) {
       if (i % 3 === 0) tick(live)
       move(live, 0, false)
       const isIdling = live.idle !== undefined
@@ -373,7 +384,7 @@ test('his first idle comes four seconds after a response, and each next one fort
     }
     expect([ending, (starts[0] ?? 0) >= 36 && (starts[0] ?? 0) <= 50]).toEqual([ending, true])
     const gaps = starts.slice(1).map((t, i) => t - (ends[i] ?? 0))
-    expect(gaps.length >= 2 && gaps.every(gap => Math.abs(gap - 400) <= 2)).toBe(true)
+    expect(gaps.length >= 2 && gaps.every(gap => Math.abs(gap - 600) <= 2)).toBe(true)
   }
 })
 
@@ -431,7 +442,7 @@ test('he ducks down and pops up when he changes seat, and stays put when he does
 const AT_DESK = [...WORK, 'think'] as const
 const ownWork = (act: (typeof AT_DESK)[number]): Doing['task'] => (act === 'think' ? 'reply' : act === 'team' ? 'code' : act)
 
-test('he finishes what he is at before he moves on, soon enough, and nothing is cut off', MANY, () => {
+test('he finishes what he is at before he moves on, soon enough, and nothing is cut off', () => {
   let longest = 0
   let when = 45
   for (let computer = 0; computer < COMPUTERS; computer++) {
@@ -1033,6 +1044,89 @@ test('paused he sits still with no bubble, and gets up after half a minute', () 
   expect([live.scene, live.computer, ducks]).toEqual(['pause', 3, 0])
   play(live, 60, () => undefined)
   expect(live.scene).toBe('idle')
+})
+
+test('after a no to a permission he gets up where he is, within a second, and is never out of sight', () => {
+  const works: Doing[] = [...WORK.filter(act => act !== 'team'), 'stuck' as const, 'think' as const, 'pause' as const].map(act => at(act))
+  // With the mouse or the pointer in his hand he sits somewhere else.
+  const all = [...works, ...[0, 1, 2].map((mouse): Doing => ({ ...at('mouse'), task: 'mouse', mouse }))]
+  for (const from of all) {
+    for (let computer = 0; computer < COMPUTERS; computer++) {
+      // Drawn afresh only just now, or at it for a while, with his hands anywhere.
+      for (const before of [1, 4, 60, 64, 71]) {
+        const live = begin({ ...from, computer })
+        let last = { x: 0, y: 0, rows: 0 }
+        play(live, before, (_, parts) => (last = bodyOf(parts)))
+        hear(live, { ...toldNo(computer), task: from.task, ...(from.mouse !== undefined && { mouse: from.mouse }) })
+        let [least, farthest, ducks, took] = [HEIGHT, 0, 0, 0]
+        play(live, 60, (now, parts) => {
+          expect(isInside(parts, WIDTH + MOST_HELPERS * HELPER_WIDTH)).toBe(true)
+          const body = bodyOf(parts)
+          least = Math.min(least, body.rows)
+          if (now.arriving !== undefined) farthest = Math.max(farthest, Math.abs(body.x - last.x), Math.abs(body.y - last.y))
+          if (now.swap !== undefined) ducks += 1
+          if (now.scene !== 'idle' || now.arriving !== undefined) took += 1
+          last = body
+        })
+        const what = [from.act, from.mouse, computer, before]
+        expect([...what, least >= 11, farthest <= 4, ducks, took <= 30, live.scene]).toEqual([...what, true, true, 0, true, 'idle'])
+      }
+    }
+  }
+})
+
+test('sent to his desk just before that, he turns round wherever he is, and there is never less of him to see', () => {
+  for (let after = 1; after <= 40; after++) {
+    const live = begin(at('ponder'))
+    play(live, 60, () => undefined)
+    hear(live, at('command', [], 2))
+    let was = 0
+    play(live, after, (_, parts) => (was = bodyOf(parts).rows))
+    hear(live, toldNo(2))
+    expect([after, live.swap]).toEqual([after, undefined])
+    let least = HEIGHT
+    let ducks = 0
+    play(live, 60, (now, parts) => {
+      least = Math.min(least, bodyOf(parts).rows)
+      if (now.swap !== undefined) ducks += 1
+    })
+    expect([after, least >= Math.min(was, 11), ducks, live.scene, live.arriving]).toEqual([after, true, 0, 'idle', undefined])
+  }
+})
+
+test('drawn afresh after a no he simply stands there, for as long as nothing else comes up', () => {
+  const [told, other] = [begin(toldNo(2)), begin(at('idle', [], 2))]
+  for (const live of [told, other]) live.lids.next = live.untilIdle = 1e9
+  // Longer than he sits there after an interruption.
+  for (let i = 1; i <= (PAUSE_FOR + 20) * 3; i++) {
+    const [one, two] = [step(told, i), step(other, i)]
+    if (JSON.stringify(one) !== JSON.stringify(two)) throw new Error(`something else is drawn in frame ${i}`)
+  }
+  expect([told.scene, told.arriving, told.swap]).toEqual(['idle', undefined, undefined])
+  // With motion turned down he is on his feet as soon as he hears it.
+  const still = begin(at('command', [], 4))
+  play(still, 60, () => undefined)
+  hear(still, toldNo(4))
+  tick(still)
+  move(still, MOST_HELPERS, true)
+  expect([still.scene, still.arriving, dropOf(still)]).toEqual(['idle', undefined, 0])
+})
+
+test('a new message while he gets up after a no finds him on his feet, and he stays there to think about it', () => {
+  for (let after = 1; after <= 30; after++) {
+    const live = begin(at('command', [], 2))
+    play(live, 60, () => undefined)
+    hear(live, toldNo(2))
+    play(live, after, () => undefined)
+    // Before that he is still at his desk, and goes down there as for any message.
+    const isUp = live.scene === 'idle'
+    hear(live, at('ponder', [], 3))
+    let least = HEIGHT
+    play(live, 60, (_, parts) => (least = Math.min(least, bodyOf(parts).rows)))
+    expect([after, live.scene, live.arriving]).toEqual([after, 'ponder', undefined])
+    if (isUp) expect([after, least >= 11]).toEqual([after, true])
+    if (after >= 12) expect([after, isUp]).toEqual([after, true])
+  }
 })
 
 test('an agent that starts while he is standing about sends him to his desk', async ($, on) => {

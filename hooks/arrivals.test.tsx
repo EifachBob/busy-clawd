@@ -1,18 +1,18 @@
 import type { On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 
 import type { Act, Doing, Everyone, Look } from '../types'
 import { ARRIVALS, nextArrival } from './arrivals'
 import { press } from './clicks'
 import { begin, betweenOf, dropOf, FRAMES_PER_TICK, hear, idleOf, isMoving, move, putsOffArriving, stillOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { CLAY } from './pixels'
 import { frame, HEIGHT, WIDTH } from './scenes'
 import type { Part } from './scenes'
 import { CREWS } from './crews'
 import { THERE_IS } from './wardrobe'
 
-const MANY = { timeoutMs: 30_000 }
 const doing = (act: Act): Doing => ({ act, task: null, computer: 0, helpers: [], born: 0 })
 const alone = (him: Look): Everyone => ({ him, minis: [{}, {}, {}, {}, {}] })
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -34,7 +34,7 @@ const LOOKS: Look[] = [
   ...Object.values(CREWS).map(({ him }) => him),
 ]
 
-test('every one is short, stays inside his space whatever he has on, and ends with him just standing there', MANY, () => {
+test('every one is short, stays inside his space whatever he has on, and ends with him just standing there', () => {
   expect(each.filter(({ lasts }) => lasts > 60)).toEqual([])
   expect(ARRIVALS.filter(({ share, lasts }) => share === undefined && lasts > 52)).toEqual([])
   for (const { name, which, lasts } of each) {
@@ -48,7 +48,7 @@ test('every one is short, stays inside his space whatever he has on, and ends wi
   }
 })
 
-test('none of him is there to begin with, and he never leaps from one frame to the next', MANY, () => {
+test('none of him is there to begin with, and he never leaps from one frame to the next', () => {
   for (const { name, which, lasts } of each) {
     for (const look of [{}, { hat: 'top', clothes: 'suit' }, { hat: 'wizard', accessory: 'wings' }]) {
       const pictures = play(begin(doing('idle'), alone(look), which), lasts + 6)
@@ -65,7 +65,7 @@ test('none of him is there to begin with, and he never leaps from one frame to t
   }
 })
 
-test('in the parcel nothing of him shows beside it or below its rim, and in the lift nothing past its doors', MANY, () => {
+test('in the parcel nothing of him shows beside it or below its rim, and in the lift nothing past its doors', () => {
   const [parcel, lift] = ['Is delivered', 'Comes up in a lift'].map(name => each.find(one => one.name === name))
   if (parcel === undefined || lift === undefined) throw new Error('they are not there')
   const own = ['#c49a66', '#a5784a', '#8f6a41']
@@ -85,7 +85,7 @@ test('in the parcel nothing of him shows beside it or below its rim, and in the 
   }
 })
 
-test('once he has arrived he gets on with what there is to do, and nothing before that', MANY, () => {
+test('once he has arrived he gets on with what there is to do, and nothing before that', () => {
   for (const { name, which, lasts } of each) {
     for (const act of ['ponder', 'command', 'reply', 'done'] as const) {
       const live = begin(doing(act), alone({}), which)

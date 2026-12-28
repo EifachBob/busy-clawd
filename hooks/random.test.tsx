@@ -1,7 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Doing, Stage } from '../types'
+import { test } from './patient'
 import { register } from './register'
 
 // Long random but plausible sessions, checked against what must hold whatever happens.
@@ -43,8 +44,9 @@ const world = (random: () => number, isMessy: boolean, hasPicked: boolean) => {
     if (isMessy) for (let i = Math.floor(random() * 12); i > 0; i--) await Promise.resolve()
   }
   const agents = new Map<string, string>()
+  let isMended = false
   const maybeFails = (): void => {
-    if (isMessy && random() < 0.01) throw new Error('the host said no')
+    if (isMessy && !isMended && random() < 0.01) throw new Error('the host said no')
   }
   const $ = {
     state: {
@@ -115,6 +117,7 @@ const world = (random: () => number, isMessy: boolean, hasPicked: boolean) => {
     $, raise, pick, random, agents, wrong, trace, hooks,
     crew: () => kept.get('crew')?.value as Doing | undefined,
     stage: () => kept.get('stage')?.value as Stage | undefined,
+    mend: () => void (isMended = true),
     timers: () => waits.length,
     most: () => most,
     has: (percent: number) => void (usage = percent),
@@ -134,10 +137,10 @@ const world = (random: () => number, isMessy: boolean, hasPicked: boolean) => {
   }
 }
 
-const RESTING = ['idle', 'done', 'pause', 'lost', 'spent']
+const RESTING = ['idle', 'done', 'pause', 'lost', 'shielded', 'spent']
 let ids = 0
 /** One response of the main conversation, with everything that may go on meanwhile. */
-const respond = async (now: ReturnType<typeof world>, shells: Set<string>, check: (when: string) => void): Promise<void> => {
+const respond = async (now: ReturnType<typeof world>, shells: Set<string>, check: (when: string) => void): Promise<string> => {
   const { raise, pick, random, agents, hooks, $, wrong, trace } = now
   const turnId = `t${++ids}`
   const origin = pick(['sdk', 'sdk', 'composer', 'task-notification', 'peer', 'peer-send-message', 'scheduled-trigger'])
@@ -256,6 +259,8 @@ const respond = async (now: ReturnType<typeof world>, shells: Set<string>, check
   letGo()
   await busy
   await settle()
+
+  return reason
 }
 /** Some agents that begin or end all at once. */
 const crowd = (now: ReturnType<typeof world>): Promise<void>[] =>
@@ -273,7 +278,7 @@ const over = async ({ raise, agents, pick }: ReturnType<typeof world>, id: strin
 }
 
 for (const isMessy of [false, true]) {
-  test(`${isMessy ? 'messy' : 'orderly'} sessions, long and random, always come to rest`, { timeoutMs: 45_000 }, async () => {
+  test(`${isMessy ? 'messy' : 'orderly'} sessions, long and random, always come to rest`, async () => {
     const seen = new Set<string>()
     for (let seed = 1; seed <= 40; seed++) {
       const hasPicked = seed % 2 === 0
@@ -306,12 +311,13 @@ for (const isMessy of [false, true]) {
         crew.helpers.forEach(id => known.add(id))
       }
       for (let turn = 0; turn < 25; turn++) {
-        await respond(now, shells, check)
+        const reason = await respond(now, shells, check)
         const crew = now.crew()
         if (crew !== undefined) seen.add(crew.act)
         if (wrong.length > 0) fail(wrong.join('; '))
         if (!isMessy && crew !== undefined) {
-          if (working() > 0 && crew.act !== 'team') fail('does not watch them')
+          if ((crew.act === 'shielded') !== (reason === 'refusal') && crew.act !== 'spent') fail('there is a shield for no reason, or none')
+          if (working() > 0 && crew.act !== 'team' && crew.act !== 'shielded') fail('does not watch them')
           if (working() === 0 && !RESTING.includes(crew.act)) fail('works on after the end')
           if ((crew.shell === 'running') !== (shells.size > 0)) fail('the little terminal is wrong')
         }
@@ -331,6 +337,7 @@ for (const isMessy of [false, true]) {
       await now.pass(600_000)
       if (isMessy) {
         // One more, with nothing going wrong any more, puts everything right.
+        now.mend()
         await raise('prompt.submit', { text: 'hi', origin: { kind: 'sdk' } })
         await raise('turn.start', { turnId: 'last', text: '' })
         await raise('turn.complete', { turnId: 'last', reason: 'answer', answer: '' })
@@ -344,6 +351,6 @@ for (const isMessy of [false, true]) {
       if (now.timers() !== (hasPicked ? 0 : 1) || now.most() > 12) fail(`timers: ${now.timers()} left, ${now.most()} at once`)
       if (JSON.stringify(crew).length > 3000) fail('grows')
     }
-    expect([...seen].sort()).toEqual(['code', 'command', 'compact', 'done', 'idle', 'lost', 'pause', 'ponder', 'read', 'reply', 'spent', 'stuck', 'team', 'think', 'web'])
+    expect([...seen].sort()).toEqual(['code', 'command', 'compact', 'done', 'idle', 'lost', 'pause', 'ponder', 'read', 'reply', 'shielded', 'spent', 'stuck', 'team', 'think', 'web'])
   })
 }

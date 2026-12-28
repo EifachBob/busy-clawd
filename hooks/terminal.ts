@@ -62,5 +62,8 @@ export const READ_OUT = 'Clawd is only a drawing, so he isn’t there in screen 
 /** What it says in the classic layout after `/clawd on` and `/clawd off`. */
 export const COMES = `Clawd now stands above the message box while Claude works, if the window is at least ${LEAST_ROWS} rows high. Type /clawd off to stop that, or /clawd for his wardrobe.`
 export const STAYS_AWAY = 'Clawd stays away from this layout. Type /clawd on to have him back, or /tui fullscreen for the layout he lives in.'
+/** And in the fullscreen one. */
+export const HERE_AGAIN = 'Clawd is back. Type /clawd off to send him away, or /clawd for his wardrobe.'
+export const SENT_AWAY = 'Clawd is gone from the terminal. Type /clawd on to have him back.'
 export const TYPE_IT = 'Type /clawd to open Clawd’s wardrobe'
 export const NOWHERE = 'Clawd’s wardrobe can’t be opened here. He is in the desktop app, and in a terminal’s fullscreen layout.'

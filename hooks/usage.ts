@@ -3,13 +3,14 @@ import type { EngineInterface } from 'claude-code'
 import type { Spent } from '../types'
 import { chosenNow } from './choices'
 import { companyNow } from './company'
+import { holds, keeper } from './keeper'
 import { isTicked, pick } from './repertoire'
 import type { Turn } from './repertoire'
 import { isTwelve, SPENT } from './spent'
 
 /**
  * Whether the account is out of usage, what he does meanwhile, and when to look whether there is some again. The timer for
- * that is in `register.tsx`, which also tells him.
+ * that is in `lookups.ts`, which also tells him.
  */
 
 /** Out of usage this is there, until the next message or until there is usage again. `before` is the last time. */
@@ -25,11 +26,9 @@ const isSameTime = (one?: number, other?: number): boolean => (one === undefined
 // ---- What he does ----
 
 /** What he did last, in any session, kept so that they take turns. He never waits for it. */
-const LAST = 'spent'
-let last: string | undefined
+const last = keeper({ from: kept => (typeof kept === 'string' ? kept : undefined) })
 export async function lookAtLast($: EngineInterface): Promise<void> {
-  const kept = await $.store.get(LAST)
-  if (typeof kept === 'string') last ??= kept
+  await last.lookAgain(holds($, 'spent'))
 }
 /** Which of them he can do just now. For the bar he needs two more, so there has to be room for them, and he may have as many. */
 async function possible($: EngineInterface, isRoom: boolean): Promise<(turn: Turn) => boolean> {
@@ -38,9 +37,8 @@ async function possible($: EngineInterface, isRoom: boolean): Promise<(turn: Tur
   return ({ id }) => id !== 'bar' || hasTwo
 }
 async function choose($: EngineInterface, isRoom: boolean): Promise<string> {
-  const how = pick(SPENT, await chosenNow($), last, await possible($, isRoom))?.id ?? 'slump'
-  last = how
-  void $.store.set(LAST, how).catch(() => undefined)
+  const how = pick(SPENT, await chosenNow($), last.known().now, await possible($, isRoom))?.id ?? 'slump'
+  void last.keep(holds($, 'spent'), how)
 
   return how
 }
@@ -66,7 +64,7 @@ export async function chooseAgain($: EngineInterface, isRoom: boolean): Promise<
   return true
 }
 /** He was at his computer when it ran out, or came back to it since. */
-export const isAtComputer = (): void => {
+export const rememberDesk = (): void => {
   if (spent !== undefined && !spent.isAtDesk) spent = { ...spent, isAtDesk: true }
 }
 
@@ -89,7 +87,7 @@ export async function waitsFor($: EngineInterface): Promise<number | undefined> 
   // Past its time there was no telling whether there is any, so he tries again in a while.
   return left > 0 ? Math.min(left, LOOKS_EVERY) : LOOKS_EVERY
 }
-export const hasWaited = (ms: number): void => void (least += ms)
+export const countWait = (ms: number): void => void (least += ms)
 export async function isTime($: EngineInterface): Promise<boolean> {
   const now = await timeNow($)
 
@@ -97,7 +95,7 @@ export async function isTime($: EngineInterface): Promise<boolean> {
 }
 
 /** The next message, or something that got through: there is usage, or he will soon hear that there still is none. */
-export const hasUsage = (): void => {
+export const wakeUp = (): void => {
   least = Number.NEGATIVE_INFINITY
   before = spent ?? before
   spent = undefined
@@ -117,7 +115,7 @@ export async function lookAtUsage($: EngineInterface, isBusy: () => boolean, isR
   if (full.length === 0) {
     // Right after a reload nothing may be known yet.
     if (spent === undefined || (rateLimits.length === 0 && (spent.until ?? now) > now)) return false
-    hasUsage()
+    wakeUp()
     return true
   }
   const how = spent?.how ?? (await choose($, isRoom))

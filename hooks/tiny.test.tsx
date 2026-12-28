@@ -1,11 +1,12 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 
 import type { Doing, Everyone, Look } from '../types'
 import { ACCESSORIES, CLOTHES, HATS } from './costumes'
 import { CREWS } from './crews'
 import { begin, betweenOf, DUCK, dropOf, hear, isMoving, move, stillOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
+import { test } from './patient'
 import { CLAY, INK, INSET, LEFT } from './pixels'
 import { deliver } from './post'
 import { register } from './register'
@@ -15,7 +16,6 @@ import type { Tiny } from './tiny'
 
 // The agents of an agent: tiny ones on the laptop of its mini. How they look, how they come and go, and whose they are.
 
-const MANY = { timeoutMs: 30_000 }
 const at = (now: Partial<Doing> = {}): Doing => ({ act: 'team', task: 'code', computer: 2, helpers: [0], born: 9, ...now })
 const of = (host: number, ...ids: number[]): { id: number; of: number }[] => ids.map(id => ({ id, of: host }))
 const step = (live: Live, i: number, room = 2, isStill = false): Part[] => {
@@ -88,7 +88,7 @@ test('nothing its mini may wear covers their faces', () => {
   expect(covered).toEqual([])
 })
 
-test('with two on every laptop there is still little enough to draw, and every agent has its bar', MANY, () => {
+test('with two on every laptop there is still little enough to draw, and every agent has its bar', () => {
   const helpers = [0, 1, 2, 3, 4]
   const everyone: Everyone = { him: CREWS.pirates?.him ?? {}, minis: CREWS.pirates?.minis ?? [{}, {}, {}, {}, {}] }
   for (let computer = 0; computer < COMPUTERS; computer++) {
@@ -145,7 +145,7 @@ test('they come up one after the other once their mini is there, two at a time, 
   expect([live.tiny, hopped >= 27, isMoving(live)]).toEqual([[], true, false])
 })
 
-test('whenever its mini leaves before it, nothing breaks: it goes too, and comes up as a mini if it is still at work', MANY, () => {
+test('whenever its mini leaves before it, nothing breaks: it goes too, and comes up as a mini if it is still at work', () => {
   for (const cut of [undefined, 'failed', 'stopped'] as const) {
     for (let after = 0; after < 50; after += 1) {
       const live = begin(at({ helpers: [] }))

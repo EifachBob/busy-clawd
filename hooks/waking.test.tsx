@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Doing, Everyone, Spent } from '../types'
 import { greet, press, step } from './clicks'
@@ -6,13 +6,13 @@ import { IDLES } from './idles'
 import { begin, betweenOf, dropOf, FRAMES_PER_TICK, goOnMoving, hear, idleOf, isMoving, move, stillOf, stillTimeOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
 import { STILL_PAGE } from './nap'
+import { test } from './patient'
 import { GRAY, HEIGHT, INK, LEFT, PALE, WIDTH } from './pixels'
 import { deliver } from './post'
 import { COMPUTERS, frame, HELPER_WIDTH, PER_COLUMN, PER_ROW } from './scenes'
 import type { Part, Scene } from './scenes'
 import { everyoneFrom, NOBODY } from './wardrobe'
 
-const MANY = { timeoutMs: 50_000 }
 const HOUR = 3_600_000
 const NOW = new Date(2026, 11, 27, 14, 20).getTime()
 const UNTIL = new Date(2026, 11, 27, 16, 5).getTime()
@@ -88,7 +88,7 @@ const openEyes = (parts: readonly Part[]): number => parts.filter(([, , w, h, co
 
 // ---- Waking up ----
 
-test('when the time comes the clock rings twice, he lifts his head, a key drops off it, the page clears, and he stretches', MANY, () => {
+test('when the time comes the clock rings twice, he lifts his head, a key drops off it, the page clears, and he stretches', () => {
   for (const [how, more] of WAYS) {
     for (const computer of how === 'slump' && more.isAtDesk !== false ? ALL : [0]) {
       const { live, tell, play, set } = film(out(more, { computer }))
@@ -119,7 +119,7 @@ test('when the time comes the clock rings twice, he lifts his head, a key drops 
   }
 })
 
-test('a new message has him up in about half a second, whatever he is in the middle of', MANY, () => {
+test('a new message has him up in about half a second, whatever he is in the middle of', () => {
   for (const [how, more] of WAYS) {
     let longest = 0
     for (const isWaking of [false, true]) {
@@ -152,7 +152,7 @@ test('a new message has him up in about half a second, whatever he is in the mid
   }
 })
 
-test('if there still is no usage by then, he looks at the clock, lies down again, and it shows the new time', MANY, () => {
+test('if there still is no usage by then, he looks at the clock, lies down again, and it shows the new time', () => {
   const later = UNTIL + 5 * HOUR
   for (const [how, more] of WAYS) {
     const { live, tell, play, set } = film(out(more))
@@ -257,7 +257,7 @@ test('the two at the bar change down there as well, also if he has nothing else 
   play(90, () => expect(live.swap).toBe(undefined))
 })
 
-test('if something else is ticked meanwhile he changes over as from one scene to the next', MANY, () => {
+test('if something else is ticked meanwhile he changes over as from one scene to the next', () => {
   for (const [how, more] of WAYS) {
     for (const [other, next] of WAYS.filter(([to]) => to !== how)) {
       const { live, tell, play } = film(out(more))
@@ -276,7 +276,7 @@ test('if something else is ticked meanwhile he changes over as from one scene to
   }
 })
 
-test('a compaction, an agent and a message for one get him up, and afterwards he goes back to sleep at the same computer', MANY, () => {
+test('a compaction, an agent and a message for one get him up, and afterwards he goes back to sleep at the same computer', () => {
   for (const act of ['compact', 'team'] as const) {
     const { live, tell, play } = film(out({}, { computer: 3 }), { room: 2 })
     play(60)
@@ -301,7 +301,7 @@ test('a compaction, an agent and a message for one get him up, and afterwards he
   expect(live.scene).toBe('nap')
 })
 
-test('a letter, or a message to an agent, that comes while he sleeps only plays once he is up and at his work', MANY, () => {
+test('a letter, or a message to an agent, that comes while he sleeps only plays once he is up and at his work', () => {
   for (const computer of ALL) {
     for (const mail of [{ id: 1, way: 'in' }, { id: 1, way: 'out' }, { id: 1, way: 'out', to: 0 }] as const) {
       const { live, tell, play } = film(out({}, { computer }), { room: 1 })

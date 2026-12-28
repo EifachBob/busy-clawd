@@ -1,8 +1,9 @@
 import type { EngineInterface, On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Doing, Spent } from '../types'
 import { choose } from './choices'
+import { test } from './patient'
 import { register } from './register'
 import { asItCame, tick, tickOnly } from './repertoire'
 import type { Chosen } from './repertoire'

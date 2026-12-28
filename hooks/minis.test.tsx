@@ -1,16 +1,15 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Look } from '../types'
 import { ACCESSORIES, CLOTHES, HATS } from './costumes'
 import { CREWS } from './crews'
 import { fliesFor, landsAt, thrownFrom } from './mail'
 import type { Show } from './mail'
+import { test } from './patient'
 import { CLAY, fitting, GOLD, GRAY, INK, INSET, MOST_PARTS } from './pixels'
 import { computerAt, COMPUTERS, frame, HEIGHT, HELPER_WIDTH, MOST_HELPERS, WIDTH } from './scenes'
 import type { Helper, Part } from './scenes'
 
-/** Most of these draw many thousands of frames, so they gather what is wrong and look at that once. */
-const MANY = { timeoutMs: 30_000 }
 const SLOTS = { hat: [...Object.keys(HATS), 'santa'], clothes: [...Object.keys(CLOTHES), 'suit'], accessory: Object.keys(ACCESSORIES) }
 const ITEMS: readonly (readonly [string, Look])[] = Object.entries(SLOTS).flatMap(([slot, keys]) => keys.map(key => [`${slot} ${key}`, { [slot]: key }] as const))
 const CREW_LOOKS = Object.entries(CREWS).flatMap(([key, { minis }]) => minis.map((look, i) => [`${key} ${i + 1}`, look] as const))
@@ -62,12 +61,12 @@ test('crews only wear what there is, and no two of a crew are the same', () => {
   }
 })
 
-test('whatever a mini wears stays in its own space and sharp, whatever it does', MANY, () => {
+test('whatever a mini wears stays in its own space and sharp, whatever it does', () => {
   const wrong = ALL.flatMap(([name, look]) => DOES.filter(does => (parts => !isIn(parts, HELPER_WIDTH) || !isSharp(parts))(mini(look, does))).map(does => [name, does]))
   expect(wrong).toEqual([])
 })
 
-test('clothes are only added to a mini, which does everything as it did', MANY, () => {
+test('clothes are only added to a mini, which does everything as it did', () => {
   const wrong = ALL.flatMap(([name, look]) => DOES.filter(does => added(mini(look, does), does) === undefined).map(does => [name, does]))
   expect(wrong).toEqual([])
   expect(ALL.filter(([, look]) => added(mini(look, {}), {})?.length === 0)).toEqual([])
@@ -87,7 +86,7 @@ test('with nothing on it has its own hat, and dressed its laptop has the color o
   }
 })
 
-test('what is on its head, its face and its body goes with it, and never jumps against it', MANY, () => {
+test('what is on its head, its face and its body goes with it, and never jumps against it', () => {
   const wrong: unknown[] = []
   for (const [name, look] of ITEMS) {
     /** What it wears, dot by dot and by where that is on its body. Clothes are longer the higher it is, and sleeves go with its arms. */
@@ -109,7 +108,7 @@ test('what is on its head, its face and its body goes with it, and never jumps a
   expect(wrong).toEqual([])
 })
 
-test('its clothes go all the way down, and a sleeve up its raised arm, whatever it does', MANY, () => {
+test('its clothes go all the way down, and a sleeve up its raised arm, whatever it does', () => {
   const wrong: unknown[] = []
   const at = (parts: readonly Part[], x: number, y: number): string | undefined => parts.findLast(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h)?.[4]
   // Not everything has sleeves, a ring is only around its middle, and an apron is open at the sides.
@@ -126,7 +125,7 @@ test('its clothes go all the way down, and a sleeve up its raised arm, whatever 
   expect(wrong).toEqual([])
 })
 
-test('a crew stays inside its space on his screen as well, in a call and in a narrow window', MANY, () => {
+test('a crew stays inside its space on his screen as well, in a call and in a narrow window', () => {
   const wrong: unknown[] = []
   for (const [key, { minis: looks }] of Object.entries(CREWS)) {
     for (let computer = 0; computer < COMPUTERS; computer++) {
@@ -152,7 +151,7 @@ test('a crew at work is little enough to draw, and stays inside its space', () =
   }
 })
 
-test('a paper plane flies over whatever they wear', MANY, () => {
+test('a paper plane flies over whatever they wear', () => {
   /** How high up anything of any mini comes, in each half of a pixel across it. Its laptop is where the plane lands. */
   const heights = Array<number>(HELPER_WIDTH * 2).fill(HEIGHT)
   for (const [, look] of ALL) {

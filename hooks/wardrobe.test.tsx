@@ -1,5 +1,5 @@
 import type { ClientPointerEvent, On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 
 import type { Act, Doing, Everyone, Look as Outfit } from '../types'
 import { greet, isGreeting, press, step, typing } from './clicks'
@@ -8,13 +8,13 @@ import { IDLES } from './idles'
 import { opens } from './mail'
 import { begin, betweenOf, dropOf, DUCK, FINISH, FRAMES_PER_TICK, hear, idleOf, move, stillOf, tick, timeOf } from './motion'
 import type { Live } from './motion'
-import { put } from './pixels'
+import { test } from './patient'
+import { put, r } from './pixels'
 import { deliver } from './post'
 import { COMPUTERS, frame, HEIGHT, HELPER_WIDTH, HOPPER, JUMP, MOST_HELPERS, PER_COLUMN, PER_ROW, WIDTH } from './scenes'
 import type { Part, Scene } from './scenes'
 import { dress, everyoneFrom, favouritesFrom, isSameEveryone, isSameLook, NOBODY, WARDROBE } from './wardrobe'
 
-const MANY = { timeoutMs: 30_000 }
 const [CLAY, GOLD, INK] = ['#d97757', '#f2bd4b', '#1f1e1d'] as const
 const WORK = ['command', 'reply', 'code', 'read', 'web', 'team', 'stuck'] as const
 const HAT: Outfit = { hat: 'santa' }
@@ -156,7 +156,7 @@ test('of the favourites that were kept, those with nothing left on anyone are dr
 })
 
 /** All of an outfit's drawing, and nothing else, comes on top of what there was. */
-test('what he wears only ever comes on top of him, stays inside his space, and is on every scene and idle', MANY, () => {
+test('what he wears only ever comes on top of him, stays inside his space, and is on every scene and idle', () => {
   const looks: [string, (outfit?: Outfit) => Part[]][] = [
     ...SITUATIONS.flatMap(([act, computer]) => [0, 7, 40, 133].map(t => [`${act} ${computer} ${t}`, (outfit?: Outfit) => frame(act as Scene, t, computer, undefined, undefined, 0, undefined, false, { outfit, cap: act === 'spent' ? 1 : 0, cocoa: 1 })] as [string, (outfit?: Outfit) => Part[]])),
     ...[0, 6, 9, 12].map(t => [`done ${t}`, (outfit?: Outfit) => frame('done', t, 0, undefined, undefined, 0, undefined, false, { outfit, cap: 0 })] as [string, (outfit?: Outfit) => Part[]]),
@@ -191,7 +191,7 @@ test('what he wears only ever comes on top of him, stays inside his space, and i
 /** Where his right eye is, and what is drawn around it. */
 const ringOf = (parts: readonly Part[]): Part | undefined => parts.find(([, , w, h, color]) => w === 4 && h === 1 && color === GOLD)
 const rings = (parts: readonly Part[]): number => parts.filter(([, , w, h, color]) => w === 1 && h === 4 && color === GOLD).length
-test('his monocle goes where his right eye goes, once, behind it, and stays there as he blinks, smiles and nods off', MANY, () => {
+test('his monocle goes where his right eye goes, once, behind it, and stays there as he blinks, smiles and nods off', () => {
   const eyeOf = (parts: readonly Part[]): Part | undefined => parts.findLast(([, , w, h, color]) => w === 2 && h === 4 && color === INK)
   let looks = 0
   for (const [act, computer] of SITUATIONS.filter(([act]) => act !== 'spent')) {
@@ -229,7 +229,7 @@ test('his monocle goes where his right eye goes, once, behind it, and stays ther
   }
 })
 
-test('whatever he is doing, his face is drawn once in every picture he has one in, and just before his eyes', MANY, () => {
+test('whatever he is doing, his face is drawn once in every picture he has one in, and just before his eyes', () => {
   const [monocle] = ITEMS.filter(({ is }) => is.accessory === 'monocleChain')
   if (monocle?.worn.face === undefined) throw new Error('no monocle')
   const { face } = monocle.worn
@@ -339,7 +339,7 @@ test('all that is on his arm goes up with it when he waves, however many pieces 
 
 // ---- The right button ----
 
-test('a right-click on him asks for his wardrobe, wherever he is, and otherwise leaves him to what he is at', MANY, () => {
+test('a right-click on him asks for his wardrobe, wherever he is, and otherwise leaves him to what he is at', () => {
   for (const [act, computer] of [...SITUATIONS, ['compact', 0] as const, ['done', 2] as const]) {
     const [him, twin] = [0, 1].map(() => actor(calm(begin(doing(act, { computer, helpers: [1, 2] }))), { room: MOST_HELPERS })) as [Actor, Actor]
     const left = MOST_HELPERS * HELPER_WIDTH
@@ -393,7 +393,7 @@ const changes = (him: Actor, what: unknown, most: number): number => {
   return wait
 }
 
-test('to change he ducks behind the message box, whatever he is doing, and comes up dressed at the very same thing', MANY, () => {
+test('to change he ducks behind the message box, whatever he is doing, and comes up dressed at the very same thing', () => {
   for (const [act, computer] of SITUATIONS) {
     for (const outfit of [ALL, { clothes: 'suit' }] as const) {
       const him = actor(calm(begin(doing(act, { computer }))))
@@ -423,7 +423,7 @@ test('on the big keyboard he lands first', () => {
   }
 })
 
-test('an idle he is in the middle of ends behind the message box, and nothing of it is left standing there', MANY, () => {
+test('an idle he is in the middle of ends behind the message box, and nothing of it is left standing there', () => {
   IDLES.forEach(({ name, lasts }, which) => {
     for (const u of [0.1, 0.35, 0.6, 0.85]) {
       const him = actor(Object.assign(calm(begin(doing('idle'), alone({ hat: 'santa' }))), { idle: { which, t: Math.floor(lasts * u) } }))
@@ -488,7 +488,7 @@ test('with a letter he waits until it is open, goes down with it once, and then 
   }
 })
 
-test('while he compacts he changes between two presses, and comes up sitting on his laptop at the same press', MANY, () => {
+test('while he compacts he changes between two presses, and comes up sitting on his laptop at the same press', () => {
   for (let wait = 0; wait < 135; wait += 5) {
     const him = actor(calm(begin(doing('compact'))))
     him.run(30 + wait)
@@ -737,7 +737,7 @@ test('real right-clicks and whatever else is sent to his hooks change nothing ab
   await fresh.unmount()
 })
 
-test('two parts that touch still do on the screen, at any scaling and wherever the message box is', MANY, async ($, on) => {
+test('two parts that touch still do on the screen, at any scaling and wherever the message box is', async ($, on) => {
   const kept = new Map<string, unknown>([['outfit', { him: { hat: 'wizard', clothes: 'wizard', accessory: 'beard' } }]])
   const { clock } = engine(on, kept)
   // He turns up first, once in a session.
@@ -773,4 +773,21 @@ test('two parts that touch still do on the screen, at any scaling and wherever t
     }
   }
   expect([touching > 30, apart.slice(0, 3)]).toEqual([true, []])
+})
+
+test('two pieces of a sleeve in one row are no stripes, and nothing goes on for ever because of them', () => {
+  const rack = WARDROBE.clothes as Record<string, NonNullable<(typeof WARDROBE.clothes)[string]>>
+  const before = rack.breton
+  if (before === undefined) throw new Error('it is gone')
+  const arm = (x: number, y: number): void => {
+    r(x, y, 3, 1, '#112233')
+    r(x, y, 3, 1, '#445566')
+  }
+  try {
+    rack.breton = { ...before, arm } as typeof before
+    // With his arms up, a sleeve goes on down to his shoulder.
+    for (let t = 0; t < 60; t += 3) expect(frame('done', t, 0, undefined, undefined, 0, undefined, false, { outfit: { clothes: 'breton' } }).length < 400).toBe(true)
+  } finally {
+    rack.breton = before
+  }
 })

@@ -3,6 +3,8 @@ import type { ClientSurface, EngineInterface } from 'claude-code'
 
 import type { TaskbarPlace } from '../types'
 import Clawd from './clawd'
+import { holds, keeper, oneOf } from './keeper'
+import type { Access } from './keeper'
 import { FRAME_MS } from './motion'
 import { MOST_HELPERS } from './scenes'
 import type { Part } from './scenes'
@@ -32,11 +34,18 @@ export const taskbar = atom({ plugin: 'busy-clawd', key: 'taskbar' } as const, n
 export const walking = atom({ plugin: 'busy-clawd', key: 'walking' } as const, null as Switch | null)
 export const taskbarPlace = atom({ plugin: 'busy-clawd', key: 'taskbarPlace' } as const, null as TaskbarPlace | null)
 
-const switchFrom = (kept: unknown): Switch => (kept === 'on' ? 'on' : 'off')
-const placeFrom = (kept: unknown): TaskbarPlace => (kept === 'left' || kept === 'middle' ? kept : 'right')
-
-/** Which it all is, for the drawing out there. */
-const picked: { walk: Switch; place: TaskbarPlace } = { walk: 'off', place: 'right' }
+const keptOn = keeper<Switch>({ from: oneOf(TASKBAR) })
+const keptWalk = keeper<Switch>({ from: oneOf(WALKING) })
+const keptPlace = keeper<TaskbarPlace>({ from: kept => (kept === 'left' || kept === 'middle' ? kept : 'right') })
+function heldOn($: EngineInterface): Access<Switch> {
+  return holds<Switch>($, 'taskbar', () => read($, taskbar), latest => update($, taskbar, latest))
+}
+function heldWalk($: EngineInterface): Access<Switch> {
+  return holds<Switch>($, 'walking', () => read($, walking), latest => update($, walking, latest))
+}
+function heldPlace($: EngineInterface): Access<TaskbarPlace> {
+  return holds<TaskbarPlace>($, 'taskbarPlace', () => read($, taskbarPlace), latest => update($, taskbarPlace, latest))
+}
 
 type Props = Parameters<typeof Clawd>[0]
 /** What he was last drawn with in the app, and how many times that has been told. */
@@ -69,12 +78,15 @@ export function painter(): (props: Props, told: number) => string | undefined {
   } as unknown as ClientSurface<any>
 
   return (props, now) => {
-    const isWalking = picked.walk === 'on'
+    const isWalking = keptWalk.known().now === 'on'
+    const place = keptPlace.known().now
     // On his walks there is nobody beside him. Where he stays put, there is room for all his minis.
-    const own = { ...props, room: isWalking ? 0 : MOST_HELPERS, arrives: undefined, style: undefined, rows: undefined, isPlain: undefined }
+    // Out there he is always the size he is made in.
+    const { size: _, ...dials } = props.dials ?? {}
+    const own = { ...props, dials, room: isWalking ? 0 : MOST_HELPERS, arrives: undefined, style: undefined, rows: undefined, isPlain: undefined }
     let drawn: unknown
     // At the left edge `taskbar.ps1` flips the picture, so the time on his clock is drawn back to front.
-    brush.isMirrored = !isWalking && picked.place === 'left'
+    brush.isMirrored = !isWalking && place === 'left'
     try {
       if (now !== seen || every === undefined) drawn = Clawd(own, surface)
       seen = now
@@ -89,7 +101,7 @@ export function painter(): (props: Props, told: number) => string | undefined {
     // The one who has just begun to work is the one to be seen, out of all the sessions.
     const claims = isBusy && !wasBusy ? 1 : 0
     wasBusy = isBusy
-    const line = `${isWalking ? 1 : 0};${picked.place};${isBusy ? 1 : 0};${parts.map(part => part.join(',')).join(';')}`
+    const line = `${isWalking ? 1 : 0};${place};${isBusy ? 1 : 0};${parts.map(part => part.join(',')).join(';')}`
     if (line === sent && claims === 0) return undefined
     sent = line
 
@@ -150,37 +162,35 @@ async function callBack($: EngineInterface): Promise<void> {
 }
 
 export async function keepTaskbar($: EngineInterface, which: Switch): Promise<void> {
-  await update($, taskbar, () => which).catch(() => undefined)
-  await $.store.set('taskbar', which).catch(() => undefined)
+  await keptOn.keep(heldOn($), which)
   void (which === 'on' ? letOut($) : callBack($)).catch(() => undefined)
 }
 export async function keepWalking($: EngineInterface, which: Switch): Promise<void> {
-  picked.walk = which
-  await update($, walking, () => which).catch(() => undefined)
-  await $.store.set('walking', which).catch(() => undefined)
+  await keptWalk.keep(heldWalk($), which)
 }
 export async function keepPlace($: EngineInterface, which: TaskbarPlace): Promise<void> {
-  picked.place = which
-  await update($, taskbarPlace, () => which).catch(() => undefined)
-  await $.store.set('taskbarPlace', which).catch(() => undefined)
+  await keptPlace.keep(heldPlace($), which)
 }
 
-/** Which it all is now, for his wardrobe. */
-export async function taskbarNow($: EngineInterface): Promise<{ isOn: Switch; walk: Switch; place: TaskbarPlace }> {
-  return {
-    isOn: (await read($, taskbar)) ?? switchFrom(await $.store.get('taskbar').catch(() => undefined)),
-    walk: (await read($, walking)) ?? switchFrom(await $.store.get('walking').catch(() => undefined)),
-    place: (await read($, taskbarPlace)) ?? placeFrom(await $.store.get('taskbarPlace').catch(() => undefined)),
-  }
+/** Whether he is out there, whether he walks there, and where he stays if not: for his wardrobe. */
+export async function onTaskbarNow($: EngineInterface): Promise<Switch> {
+  return keptOn.now(heldOn($))
+}
+export async function walkingNow($: EngineInterface): Promise<Switch> {
+  return keptWalk.now(heldWalk($))
+}
+export async function placeNow($: EngineInterface): Promise<TaskbarPlace> {
+  return keptPlace.now(heldPlace($))
 }
 
+export async function lookAtWalking($: EngineInterface): Promise<void> {
+  await keptWalk.lookAgain(heldWalk($))
+}
+export async function lookAtPlace($: EngineInterface): Promise<void> {
+  await keptPlace.lookAgain(heldPlace($))
+}
 /** Takes over what was last picked, in this session or another, and lets him out if he is to be out there. */
 export async function lookAtTaskbar($: EngineInterface): Promise<void> {
-  const which = switchFrom(await $.store.get('taskbar'))
-  picked.walk = switchFrom(await $.store.get('walking'))
-  picked.place = placeFrom(await $.store.get('taskbarPlace'))
-  await update($, taskbar, () => which)
-  await update($, walking, () => picked.walk)
-  await update($, taskbarPlace, () => picked.place)
-  if (which === 'on') void letOut($).catch(error => $.ui.log(`taskbar: ${String(error)}`, { to: 'debug' }))
+  await keptOn.lookAgain(heldOn($))
+  if (keptOn.known().now === 'on') void letOut($).catch(error => $.ui.log(`taskbar: ${String(error)}`, { to: 'debug' }))
 }
