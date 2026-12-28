@@ -15,7 +15,9 @@ import { carryOn } from './places'
 import { lookAtFirst, lookAtPicked } from './settings'
 import { abovePrompt, besidePrompt, hisRowLast, isReadOut } from './spots'
 import { COMES, HERE_AGAIN, NO_PLACE, NOWHERE, READ_OUT, SENT_AWAY, STAYS_AWAY, terminal, TYPE_IT } from './terminal'
+import { hearMirror } from './taskbar'
 import { lookAtLast } from './usage'
+import type { Mirrored } from '../types'
 import { hangWardrobe, openWardrobe } from './window'
 
 /**
@@ -342,6 +344,10 @@ export const register: Register = on => {
   on('ui.message', ($, e, next) => {
     const handed = handOver(e.data)
     if (handed !== undefined) return { props: handed }
+    if (Object(e.data).mirror !== undefined) {
+      hearMirror(e.data as Mirrored)
+      return {}
+    }
     const said = JSON.stringify(e.data)
     if (said === '{"look":true}') {
       void lookAtPicked($).catch(() => undefined)

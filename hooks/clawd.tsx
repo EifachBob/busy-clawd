@@ -22,7 +22,13 @@ import { stillPage, STILL_RED } from './trying'
 import { everyoneFrom } from './wardrobe'
 
 /** How many helpers there is room for, in a terminal what he is made of there, whether that has no colors, how many rows he has to go up and down in, and, where he only comes by, whether he is to be there, and whether he moves whatever was asked for. */
-type View = { room: number; style?: Style | undefined; isPlain?: boolean | undefined; rows?: number | undefined; isUp?: boolean | undefined; moves?: boolean | undefined }
+type View = { room: number; style?: Style | undefined; isPlain?: boolean | undefined; rows?: number | undefined; isUp?: boolean | undefined; moves?: boolean | undefined; tells?: Tells | undefined }
+/** Whether each picture is also handed on, for the Windows taskbar: as it is, or back to front for where that is flipped. */
+type Tells = 'plain' | 'flipped'
+/** How often he hands it on although nothing has changed, so that he out there knows that this one is still drawn. */
+const TELLS_EVERY = 500
+/** After a press nothing is handed on for so long: a second post in the same frame would take the place of the first. */
+const QUIET_AFTER_PRESS = 200
 /** Whether he is to hold still, because less motion was asked for and nobody picked that he moves all the same. */
 const holdsStill = ({ isMotionReduced }: { readonly isMotionReduced: boolean }, { moves }: View): boolean => isMotionReduced && moves !== true
 type Props = Doing & View & { most?: number; everyone?: Everyone; arrives?: number; chosen?: Chosen; dials?: Dials }
@@ -71,13 +77,13 @@ const lengthOf = (from: number, to: number, hair: number): number => short(short
 /** What was last drawn, and how it was looked at then. */
 type Drawn = { parts: Part[]; view: View }
 
-const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, moves, most, everyone: kept, arrives, chosen, dials, ...doing }, surface) => {
+const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, moves, most, everyone: kept, arrives, chosen, dials, tells, ...doing }, surface) => {
   const { Box, Text } = surface.elements
   const everyone = everyoneFrom(kept)
   let mine = lives.get(surface)
 
   if (mine === undefined) {
-    const fresh: Life = { live: begin(doing, everyone, arrives, most, chosen, Date.now(), dials), view: { room, style, isPlain, rows, isUp, moves }, low: 0 }
+    const fresh: Life = { live: begin(doing, everyone, arrives, most, chosen, Date.now(), dials), view: { room, style, isPlain, rows, isUp, moves, tells }, low: 0 }
     if (isUp === true && !holdsStill(surface, fresh.view)) fresh.low = HEIGHT
     const { live } = fresh
     mine = fresh
@@ -90,17 +96,33 @@ const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, m
     const best = (): number => bestUp(surface.beneath, fresh.view.room, fresh.view.rows ?? ROWS, live.helpers.length > 0)
     const isOnTime = timekeeper(performance.now())
     const { tick: look, putOff } = lookout(surface)
+    let toldAt = Number.NEGATIVE_INFINITY
+    let toldFocus = false
+    let quietUntil = 0
+    /** Hands on what is on the screen, if it is new, if the focus came or went, or if it is time to say that he is there. */
+    const handOn = (now: number, isNew: boolean): void => {
+      const { tells: how, room, style } = fresh.view
+      const focused = surface.isWindowFocused
+      if (how === undefined || style !== undefined || now < quietUntil || (!isNew && focused === toldFocus && now - toldAt < TELLS_EVERY)) return
+      paint.isMirrored = how === 'flipped'
+      const mirror = how === 'plain' && surface.state !== undefined ? surface.state.parts : lower(draw(live, fresh.view, holdsStill(surface, fresh.view)), fresh.low)
+      paint.isMirrored = false
+      toldAt = now
+      toldFocus = focused
+      surface.post({ mirror, room, focused })
+    }
     surface.every(FRAME_MS, () => {
       const now = performance.now()
       const isLate = !isOnTime(now)
       look(now)
-      if (isLate && putsOffArriving(live)) return
+      if (isLate && putsOffArriving(live)) return handOn(performance.now(), false)
       frames = (frames + 1) % FRAMES_PER_TICK
       // For the clock he has while he is out of usage.
       live.now = Date.now()
       const isStill = holdsStill(surface, fresh.view)
-      // He only passes the time while there is someone to see it, and motion is welcome.
-      if (frames === 0) tick(live, surface.isWindowFocused && !isStill, fresh.view.room)
+      // He only passes the time while there is someone to see it, and motion is welcome. Out on the taskbar somebody may.
+      const isSeen = surface.isWindowFocused || fresh.view.tells !== undefined
+      if (frames === 0) tick(live, isSeen && !isStill, fresh.view.room)
       deliver(live, fresh.view.room, isStill)
       move(live, fresh.view.room, isStill)
       step(live, isStill)
@@ -111,23 +133,26 @@ const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, m
         if (fresh.perch === undefined || age <= SETTLES) fresh.perch = perched(best())
         else slide(fresh.perch, best(), isStill)
       }
-      if (isLate) return
+      if (isLate) return handOn(performance.now(), false)
       // Between ticks there is only something new to draw while someone is on the move.
       const up = fresh.perch?.up ?? 0
       // What can go on for hours only has all of its pictures while somebody may be looking. In a terminal a swarm is only a number.
       const isLong = isTypingAway(live) || (isSwarming(live) && fresh.view.style === undefined)
-      const isQuick = isMoving(live) || isGreeting(live) || (isLong && surface.isWindowFocused)
-      if (frames !== 0 && !isQuick && up === stood && fresh.low === low) return
+      const isQuick = isMoving(live) || isGreeting(live) || (isLong && isSeen)
+      if (frames !== 0 && !isQuick && up === stood && fresh.low === low) return handOn(performance.now(), false)
       const parts = lower(draw(live, fresh.view, isStill), fresh.low)
       const key = `${up} ${seen(parts, fresh.view)}`
       stood = up
 
-      if (key !== drawn) {
+      const isNew = key !== drawn
+      if (isNew) {
         drawn = key
         surface.setState({ parts, view: fresh.view })
       }
+      handOn(performance.now(), isNew)
     })
-    surface.onPointer(event =>
+    surface.onPointer(event => {
+      if (event.type === 'down') quietUntil = performance.now() + QUIET_AFTER_PRESS
       press(
         live,
         fresh.view.room,
@@ -137,8 +162,8 @@ const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, m
           putOff()
           surface.post({ wardrobe: true })
         },
-      ),
-    )
+      )
+    })
   } else {
     mine.live.wants = everyone
     mine.live.most = most ?? MOST_HELPERS
@@ -149,7 +174,7 @@ const Clawd: ClientModule<Props, Drawn> = ({ room, style, isPlain, rows, isUp, m
   }
 
   // A resize moves his own left edge, so what was drawn for the old width is no use.
-  mine.view = { room, style, isPlain, rows, isUp, moves }
+  mine.view = { room, style, isPlain, rows, isUp, moves, tells }
   const last = surface.state
   const parts = last?.view.room === room && last.view.style === style ? last.parts : lower(draw(mine.live, mine.view, holdsStill(surface, mine.view)), mine.low)
 

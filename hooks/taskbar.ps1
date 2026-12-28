@@ -32,7 +32,7 @@ public class ClawdWindow : Form {
 
     const int Height48 = 48, Alone = 96, PerHelper = 38;
     volatile string latest;
-    volatile bool claim, over;
+    volatile bool claim, watched, over;
     string shown = "";
     double x = -1, way = -1;
     int ticks, rest;
@@ -58,13 +58,14 @@ public class ClawdWindow : Form {
     public void Run() {
         stop = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\BusyClawdTaskbarStop");
         stop.Reset();
-        memory = MemoryMappedFile.CreateOrOpen("Local\\BusyClawdTaskbarOwner", 4);
+        memory = MemoryMappedFile.CreateOrOpen("Local\\BusyClawdTaskbarOwner", 16);
         owner = memory.CreateViewAccessor();
         using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96.0 * 4.0 / 3.0;
         var reader = new Thread(() => {
             string line;
             while ((line = Console.In.ReadLine()) != null) {
                 if (line.StartsWith("1;")) claim = true;
+                if (line.StartsWith("2;")) watched = true;
                 latest = line;
             }
             over = true;
@@ -88,9 +89,14 @@ public class ClawdWindow : Form {
         if (over || stop.WaitOne(0) || (parent > 0 && ticks % 33 == 0 && !Alive(parent))) { Application.ExitThread(); return; }
         var line = latest;
         if (line == null) return;
-        // One Clawd for all sessions: the one that last began to work
+        // One Clawd for all sessions: the one being looked at in the app, or else the one that last began to work
         int holder = owner.ReadInt32(0);
-        if (claim || holder == 0 || (ticks % 33 == 0 && holder != me && !Alive(holder))) { owner.Write(0, me); holder = me; claim = false; }
+        long now = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+        // for how long the holder has not said that it is being looked at
+        bool free = now - owner.ReadInt64(8) > 1500;
+        if (watched) { if (holder == me || free) { owner.Write(0, me); owner.Write(8, now); holder = me; } watched = false; }
+        if ((claim && free) || holder == 0 || (ticks % 33 == 0 && holder != me && !Alive(holder))) { owner.Write(0, me); holder = me; }
+        claim = false;
         if (holder != me) { if (visible) { ShowWindow(Handle, 0); visible = false; shown = ""; } return; }
 
         var f = line.Split(';');

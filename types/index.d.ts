@@ -197,5 +197,8 @@ declare module 'claude-code' {
   }
 }
 
+/** A picture of him as the app just drew it, for `room` minis, and whether its window has the focus. */
+export type Mirrored = { mirror: [number, number, number, number, string][]; room: number; focused: boolean }
+
 /** Where he stays on the Windows taskbar. */
 export type TaskbarPlace = 'left' | 'middle' | 'right'

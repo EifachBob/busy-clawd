@@ -16,7 +16,7 @@ import { movementNow } from './movement'
 import { ownFor } from './own'
 import { LOWER, rowsFor } from './perch'
 import { HEIGHT, HELPER_WIDTH, MOST_HELPERS, PER_COLUMN, PER_ROW, WIDTH } from './scenes'
-import { feed } from './taskbar'
+import { feed, onTaskbarNow, placeNow, walkingNow } from './taskbar'
 import { FROM_RIGHT, roomInClassic, roomInTerminal, styleHere, terminal } from './terminal'
 
 /**
@@ -67,14 +67,16 @@ export async function besidePrompt($: EngineInterface, e: RenderInput<'BesidePro
   await seeWhatHeDoes($)
   const columns = isTerminal ? columnsFor(room) : ((WIDTH + room * HELPER_WIDTH) * size) / PER_COLUMN
 
-  // He is drawn on the taskbar with the very same things.
+  // He is drawn on the taskbar with the very same things, and while he is out there each picture is handed on to it.
+  const isOutThere = !isTerminal && (await onTaskbarNow($)) === 'on'
+  const tells = isOutThere ? ((await placeNow($)) === 'left' && (await walkingNow($)) === 'off' ? 'flipped' : 'plain') : undefined
   if (!isTerminal) feed({ ...doing, room, most, ...dressed, ...(movement === 'always' && { moves: true }), ...(Object.keys(chosen).length > 0 && { chosen }), ...(Object.keys(dials).length > 0 && { dials }) })
 
   // He stands on the message box's top edge, near its right end, at every window size.
   return (
     <Box width={0} height={0}>
       <Box position="absolute" anchor="above" right={FROM_RIGHT} bottom={isTerminal ? -LOWER : 0} width={columns} height={rows}>
-        <Client key={nameOf(now)} module="./clawd.tsx" width={columns} height={rows} props={{ ...doing, room, most, ...dressed, ...(movement === 'always' && { moves: true }), ...(Object.keys(chosen).length > 0 && { chosen }), ...(Object.keys(dials).length > 0 && { dials }), ...(way !== undefined && { arrives: way }), ...(isTerminal && { rows, style: await styleHere($), ...(terminal.isPlain && { isPlain: true }) }) }} />
+        <Client key={nameOf(now)} module="./clawd.tsx" width={columns} height={rows} props={{ ...doing, room, most, ...dressed, ...(movement === 'always' && { moves: true }), ...(Object.keys(chosen).length > 0 && { chosen }), ...(Object.keys(dials).length > 0 && { dials }), ...(way !== undefined && { arrives: way }), ...(tells !== undefined && { tells }), ...(isTerminal && { rows, style: await styleHere($), ...(terminal.isPlain && { isPlain: true }) }) }} />
       </Box>
     </Box>
   )

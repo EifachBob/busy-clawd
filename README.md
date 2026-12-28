@@ -140,7 +140,7 @@ He can also stand on top of the Windows taskbar, drawn by the same code as in th
 | Walks along it | Off, On | Off |
 | Stands at | Left, Middle, Right | Right |
 
-At **Left** the picture is mirrored, and the time on his clock still reads the right way round. On his walks he is alone, without minis. Windows only, on the main screen, and only while a session of the desktop app is running.
+At **Left** the picture is mirrored, and the time on his clock still reads the right way round. While the app draws him, he out there is the very same picture, of the session you are looking at. Otherwise he is drawn by himself, for the session that last began to work. On his walks he is alone, without minis. Windows only, on the main screen, and only while a session of the desktop app is running.
 
 **This changes what the privacy section below says:** while the setting is on, the mod starts Windows PowerShell, which runs `hooks/taskbar.ps1` to show the window. It gets only the picture to draw, and uses no network.
 

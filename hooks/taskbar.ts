@@ -1,12 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { ClientSurface, EngineInterface } from 'claude-code'
 
-import type { TaskbarPlace } from '../types'
+import type { Mirrored, TaskbarPlace } from '../types'
 import Clawd from './clawd'
 import { holds, keeper, oneOf } from './keeper'
 import type { Access } from './keeper'
 import { FRAME_MS } from './motion'
-import { MOST_HELPERS } from './scenes'
+import { HELPER_WIDTH, MOST_HELPERS } from './scenes'
 import type { Part } from './scenes'
 import { paint as brush } from './pixels'
 
@@ -57,13 +57,25 @@ export function feed(props: Props): void {
   tellings += 1
 }
 
+/** How long the last picture from the app counts, in milliseconds. After that he is drawn here. */
+const MIRRORS_FOR = 3000
+/** How often it is said again that this is the session being looked at. */
+const WATCHED_EVERY = 500
+let mirrored: (Mirrored & { at: number }) | undefined
+/** Takes note of a picture as the app drew it, which is then the one to be seen out there. */
+export function hearMirror(said: Mirrored): void {
+  if (Array.isArray(said.mirror)) mirrored = { ...said, at: performance.now() }
+}
+
 /** Draws him as the app would, and gives a line for the window out there whenever there is something new to show. */
-export function painter(): (props: Props, told: number) => string | undefined {
+export function painter(): (props: Props, told: number, frames?: number) => string | undefined {
   let state: { parts: Part[] } | undefined
   let every: (() => void) | undefined
   let seen = -1
   let sent = ''
   let wasBusy = false
+  let wasMirrored = false
+  let watchedAt = Number.NEGATIVE_INFINITY
   const surface = {
     elements: { Box: 'Box', Text: 'Text' },
     every: (_ms: number, fn: () => void) => ((every = fn), () => undefined),
@@ -77,7 +89,8 @@ export function painter(): (props: Props, told: number) => string | undefined {
     isMotionReduced: false,
   } as unknown as ClientSurface<any>
 
-  return (props, now) => {
+  return (props, now, frames = 1) => {
+    const app = mirrored !== undefined && performance.now() - mirrored.at < MIRRORS_FOR ? mirrored : undefined
     const isWalking = keptWalk.known().now === 'on'
     const place = keptPlace.known().now
     // On his walks there is nobody beside him. Where he stays put, there is room for all his minis.
@@ -88,18 +101,29 @@ export function painter(): (props: Props, told: number) => string | undefined {
     // At the left edge `taskbar.ps1` flips the picture, so the time on his clock is drawn back to front.
     brush.isMirrored = !isWalking && place === 'left'
     try {
-      if (now !== seen || every === undefined) drawn = Clawd(own, surface)
-      seen = now
-      every?.()
+      if (app === undefined) {
+        if (now !== seen || wasMirrored || every === undefined) drawn = Clawd(own, surface)
+        seen = now
+        // As many as have gone by, so that he is no slower out here than in the app.
+        for (let i = 0; i < frames; i++) every?.()
+      }
     } finally {
       brush.isMirrored = false
+      wasMirrored = app !== undefined
     }
     // What was drawn last is what he was given, unless a frame has come since.
-    const parts = state?.parts ?? partsOf(drawn)
+    // The app's picture has room for fewer minis in a narrow window. Out here he keeps his place, at its right end.
+    const shift = app === undefined ? 0 : ((isWalking ? 0 : MOST_HELPERS) - app.room) * HELPER_WIDTH
+    const parts = app === undefined ? (state?.parts ?? partsOf(drawn)) : app.mirror.map(([x, ...rest]): Part => [x + shift, ...rest])
     if (parts === undefined) return undefined
     const isBusy = props.act !== 'idle' || props.helpers.length > 0
     // The one who has just begun to work is the one to be seen, out of all the sessions.
-    const claims = isBusy && !wasBusy ? 1 : 0
+    let claims = isBusy && !wasBusy ? 1 : 0
+    // The one being looked at goes before all others, and says so for as long as it is.
+    if (app?.focused === true && performance.now() - watchedAt >= WATCHED_EVERY) {
+      claims = 2
+      watchedAt = performance.now()
+    }
     wasBusy = isBusy
     const line = `${isWalking ? 1 : 0};${place};${isBusy ? 1 : 0};${parts.map(part => part.join(',')).join(';')}`
     if (line === sent && claims === 0) return undefined
@@ -120,6 +144,9 @@ function partsOf(drawn: unknown): Part[] | undefined {
   )
 }
 
+/** How many frames are made up for at once, if the last one took long. */
+const MOST_FRAMES = 6
+
 /** Which window of his this session has open, and which start of it that is. */
 let token: Awaited<ReturnType<EngineInterface['process']['open']>>['token'] | undefined
 let start = 0
@@ -136,10 +163,13 @@ async function letOut($: EngineInterface): Promise<void> {
   if (mine !== start || token !== undefined) return void $.process.close({ token: child.token }).catch(() => undefined)
   token = child.token
   const paint = painter()
+  let drawnAt = performance.now()
   const next = async (): Promise<void> => {
     if (mine !== start) return
     try {
-      const line = told === undefined ? undefined : paint(told, tellings)
+      const frames = Math.max(1, Math.min(MOST_FRAMES, Math.round((performance.now() - drawnAt) / FRAME_MS)))
+      drawnAt = performance.now()
+      const line = told === undefined ? undefined : paint(told, tellings, frames)
       if (line !== undefined) await $.process.send({ token: child.token, text: line })
     } catch (error) {
       // The window is gone, or he can't be drawn. The next message lets him out again.
